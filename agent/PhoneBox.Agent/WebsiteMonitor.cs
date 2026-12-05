@@ -67,11 +67,29 @@ public sealed class WebsiteMonitor(ConfigStore config, ILogger<WebsiteMonitor> l
     /// The first site that was down at its last check among <paramref name="names"/> (ids or names; empty = any), for the
     /// "a website is down" rule; null when none is. A site not checked yet is not down.
     /// </summary>
-    public WebsiteStatus? FirstDown(IReadOnlyCollection<string> names) =>
-        Snapshot().FirstOrDefault(s => s.State == Down && (names.Count == 0 || names.Any(n => Matches(n, s.Id, s.Name))));
+    public WebsiteStatus? FirstDown(IReadOnlyCollection<string> names)
+    {
+        var all = Snapshot();
+        var picked = names.Count == 0 ? null : Picked(names, all.Select(s => (s.Id, s.Name)));
+        return all.FirstOrDefault(s => s.State == Down && (picked is null || picked.Contains(s.Id)));
+    }
 
-    private static bool Matches(string wanted, string? id, string? name) =>
-        string.Equals(wanted, id, StringComparison.OrdinalIgnoreCase) || string.Equals(wanted, name, StringComparison.OrdinalIgnoreCase);
+    /// <summary>
+    /// The ids of the sites <paramref name="wanted"/> names, in any letter case: an id first, so "home-server" is the site with
+    /// that id even when another site is named "Home Server"; a name only when no site has it as its id.
+    /// </summary>
+    internal static HashSet<string> Picked(IEnumerable<string> wanted, IEnumerable<(string Id, string Name)> sites)
+    {
+        var list = sites.ToList();
+        var ids = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var w in wanted)
+        {
+            var byId = list.Where(s => string.Equals(w, s.Id, StringComparison.OrdinalIgnoreCase)).ToList();
+            var hits = byId.Count > 0 ? byId : list.Where(s => string.Equals(w, s.Name, StringComparison.OrdinalIgnoreCase));
+            foreach (var s in hits) ids.Add(s.Id);
+        }
+        return ids;
+    }
 
     /// <summary>
     /// The sites in use: those a Website status widget on an enabled page (or in an enabled Smart Stack) lists, every one
@@ -93,7 +111,8 @@ public sealed class WebsiteMonitor(ConfigStore config, ILogger<WebsiteMonitor> l
             if (names.Length == 0) all = true; else wanted.AddRange(names);
         }
         if (all) return c.Websites.Sites;
-        return c.Websites.Sites.Where(s => wanted.Any(n => Matches(n, s.Id, s.Name)));
+        var picked = Picked(wanted, c.Websites.Sites.Select(s => (s.Id!, s.Name!)));
+        return c.Websites.Sites.Where(s => picked.Contains(s.Id!));
     }
 
     internal static string[] Split(string? text, char by) =>
@@ -157,20 +176,30 @@ public sealed class WebsiteMonitor(ConfigStore config, ILogger<WebsiteMonitor> l
         }
     }
 
-    /// <summary>One check of <paramref name="s"/>: up or down, with the status code, the time to the headers and the kind of a failure.</summary>
-    internal static async Task<WebsiteStatus> CheckAsync(HttpClient http, WebsiteSite s, CancellationToken ct)
+    /// <summary>How long one check may take in all, the page's word included: past it, the site is down with "timeout".</summary>
+    internal static readonly TimeSpan CheckLimit = TimeSpan.FromSeconds(15);
+
+    /// <summary>
+    /// One check of <paramref name="s"/>: up or down, with the status code, the time to the headers and the kind of a failure.
+    /// The whole check, reading the page for its word too, ends within <paramref name="limit"/> (<see cref="CheckLimit"/>).
+    /// </summary>
+    internal static async Task<WebsiteStatus> CheckAsync(HttpClient http, WebsiteSite s, CancellationToken ct, TimeSpan? limit = null)
     {
         var now = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
         var watch = Stopwatch.StartNew();
+        // HttpClient.Timeout stops at the headers with ResponseHeadersRead: a site that sends them and then stalls is
+        // stopped here, so the next check of the site still comes
+        using var deadline = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        deadline.CancelAfter(limit ?? CheckLimit);
         try
         {
             using var req = new HttpRequestMessage(HttpMethod.Get, s.Url);
-            using var res = await http.SendAsync(req, HttpCompletionOption.ResponseHeadersRead, ct);
+            using var res = await http.SendAsync(req, HttpCompletionOption.ResponseHeadersRead, deadline.Token);
             var ms = (int)Math.Min(int.MaxValue, watch.ElapsedMilliseconds);
             var code = (int)res.StatusCode;
             var expected = s.ExpectStatus is { } want ? code == want : code is >= 200 and < 400;
             if (!expected) return new(s.Id!, s.Name!, Down, code, ms, "status", now);
-            if (s.Contains is { } word && !await ContainsAsync(res, word, ct)) return new(s.Id!, s.Name!, Down, code, ms, "word", now);
+            if (s.Contains is { } word && !await ContainsAsync(res, word, deadline.Token)) return new(s.Id!, s.Name!, Down, code, ms, "word", now);
             return new(s.Id!, s.Name!, Up, code, ms, null, now);
         }
         catch (Exception e) when (e is not OperationCanceledException || !ct.IsCancellationRequested)
@@ -179,14 +208,23 @@ public sealed class WebsiteMonitor(ConfigStore config, ILogger<WebsiteMonitor> l
         }
     }
 
-    /// <summary>Whether the first <see cref="WebsiteConfig.MaxBodyBytes"/> of the page hold <paramref name="word"/> (any letter case).</summary>
+    /// <summary>
+    /// Whether the first <see cref="WebsiteConfig.MaxBodyBytes"/> of the page hold <paramref name="word"/> (any letter case),
+    /// read in the character set the answer declares; UTF-8 when it declares none or one .NET does not know.
+    /// </summary>
     private static async Task<bool> ContainsAsync(HttpResponseMessage res, string word, CancellationToken ct)
     {
         await using var body = await res.Content.ReadAsStreamAsync(ct);
         var buffer = new byte[WebsiteConfig.MaxBodyBytes];
         var read = 0;
         while (read < buffer.Length && await body.ReadAsync(buffer.AsMemory(read), ct) is var n and > 0) read += n;
-        return Encoding.UTF8.GetString(buffer, 0, read).Contains(word, StringComparison.OrdinalIgnoreCase);
+        return CharSet(res.Content.Headers.ContentType?.CharSet).GetString(buffer, 0, read).Contains(word, StringComparison.OrdinalIgnoreCase);
+    }
+
+    internal static Encoding CharSet(string? name)
+    {
+        try { return string.IsNullOrWhiteSpace(name) ? Encoding.UTF8 : Encoding.GetEncoding(name.Trim().Trim('"')); }
+        catch (ArgumentException) { return Encoding.UTF8; }
     }
 
     /// <summary>The kind of a failure, for the phone and the settings page; never its text, which can name the address.</summary>
@@ -200,7 +238,7 @@ public sealed class WebsiteMonitor(ConfigStore config, ILogger<WebsiteMonitor> l
             SocketError.TimedOut or SocketError.HostUnreachable or SocketError.NetworkUnreachable => "timeout",
             _ => "other",
         },
-        TaskCanceledException or TimeoutException => "timeout",
+        OperationCanceledException or TimeoutException => "timeout",
         _ => "other",
     };
 

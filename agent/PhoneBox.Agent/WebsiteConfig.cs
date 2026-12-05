@@ -10,7 +10,10 @@ namespace PhoneBox.Agent;
 /// </summary>
 public sealed class WebsiteSite
 {
-    /// <summary>What a widget and a rule match on, made from the name and kept unique by the settings.</summary>
+    /// <summary>
+    /// What a widget and a rule match on: the name in lower case with dashes, with a number when two names make the same
+    /// one. Kept while it still fits the name, so removing or adding another site never moves it; a rename makes a new one.
+    /// </summary>
     public string? Id { get; set; }
     /// <summary>The name on the phone.</summary>
     public string? Name { get; set; }
@@ -56,24 +59,31 @@ public sealed partial class WebsiteConfig
             if (list.Count >= MaxSites) break;
             if (s is not null && Normalized(s) is { } n) list.Add(n);
         }
-        // two sites with one name could not be told apart on the phone: the later one gets a number, as for the printers
+        // two sites with one name could not be told apart on the phone: the later one gets a number, never one another site
+        // already has as its own name (as for the printers)
+        var reserved = new HashSet<string>(list.Select(n => n.Name!), StringComparer.OrdinalIgnoreCase);
         var names = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         foreach (var n in list)
         {
             var stem = n.Name!;
             var name = stem;
-            for (var i = 2; !names.Add(name); i++)
-            {
-                var suffix = $" {i}";
-                name = stem[..Math.Min(stem.Length, MaxName - suffix.Length)].TrimEnd() + suffix;
-            }
+            if (!names.Add(name))
+                for (var i = 2; ; i++)
+                {
+                    var suffix = $" {i}";
+                    name = stem[..Math.Min(stem.Length, MaxName - suffix.Length)].TrimEnd() + suffix;
+                    if (!reserved.Contains(name) && names.Add(name)) break;
+                }
             n.Name = name;
         }
-        // the id comes from the name, so a widget or a rule that names the site finds it
+        // the id comes from the name, so a widget or a rule that names the site finds it. A saved id that still fits the
+        // name is kept first, so a site that is removed or added never moves another site's id (a rule may name it)
         var ids = new HashSet<string>(StringComparer.Ordinal);
         foreach (var n in list)
+            if (n.Id is not { } saved || !FitsName(saved, IdStem(n.Name!)) || !ids.Add(saved)) n.Id = null;
+        foreach (var n in list.Where(n => n.Id is null))
         {
-            var stem = Slug(n.Name!) is { Length: > 0 } slug ? slug : "site";
+            var stem = IdStem(n.Name!);
             var id = stem;
             for (var i = 2; !ids.Add(id); i++) id = $"{stem}-{i}";
             n.Id = id;
@@ -88,6 +98,7 @@ public sealed partial class WebsiteConfig
         if (CleanUrl(s.Url) is not { } url) return null;
         return new WebsiteSite
         {
+            Id = s.Id,
             Name = Clean(s.Name, MaxName) ?? new Uri(url).Host,
             Url = url,
             ExpectStatus = s.ExpectStatus is >= 100 and <= 599 ? s.ExpectStatus : null,
@@ -117,6 +128,13 @@ public sealed partial class WebsiteConfig
     }
 
     internal static string Slug(string s) => NonSlug().Replace(s.ToLowerInvariant(), "-").Trim('-');
+
+    private static string IdStem(string name) => Slug(name) is { Length: > 0 } slug ? slug : "site";
+
+    /// <summary>Whether <paramref name="id"/> is <paramref name="stem"/> or <paramref name="stem"/> with a number of 2 or more.</summary>
+    private static bool FitsName(string id, string stem) =>
+        id == stem || (id.StartsWith(stem + "-", StringComparison.Ordinal) && int.TryParse(id.AsSpan(stem.Length + 1), System.Globalization.NumberStyles.None, null, out var i)
+            && i >= 2 && id.Length == stem.Length + 1 + i.ToString(System.Globalization.CultureInfo.InvariantCulture).Length);
 
     [GeneratedRegex("[^a-z0-9]+")]
     private static partial Regex NonSlug();

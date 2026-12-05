@@ -22,7 +22,9 @@ without its cookies. The phone gets each site's name and result, never its addre
 4. Turn on **Check websites** and save. **Check every** sets how often a site is checked: 60 seconds by default, never
    less than 30.
 5. Add the **Website status** widget to a page (**Web & data**). With **Sites to show** empty it shows every site; list
-   names (or ids, the name in lower case with dashes) separated by commas to show only those.
+   names (or ids, the name in lower case with dashes) separated by commas to show only those. An id is kept when
+   another site is added or removed; renaming the site gives it a new one. When an entry is both one site's id and
+   another site's name, the id wins.
 
 Up to eight sites can be added.
 
@@ -42,7 +44,8 @@ empty for any site. The rule's detail (`{detail}` in a notification) is "*name* 
 
 ## What counts as up
 
-- The answer's status code is 2xx or 3xx, or exactly the **Expected status** when one is set.
+- With no **Expected status**, the answer's status code is 2xx or 3xx.
+- With an **Expected status**, the answer's status code is exactly that one; any other, a 200 included, is down.
 - With **Must contain**, the word is in the first 64 KB of the page.
 
 Anything else is down, with a reason:

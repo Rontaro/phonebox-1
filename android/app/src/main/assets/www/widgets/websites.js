@@ -16,10 +16,20 @@ export function listedSites(text) {
   return String(text ?? '').split(',').map((s) => s.trim().toLowerCase()).filter(Boolean);
 }
 
-/** The sites a widget shows, in the settings' order. */
+/**
+ * The sites a widget shows, in the settings' order. An entry is an id first ("home-server" is the site with that id even
+ * when another one is named "Home Server"), a name only when no site has it as its id, as the agent picks them.
+ */
 export function shownSites(sites, listed) {
   const all = Array.isArray(sites) ? sites : [];
-  return listed.length ? all.filter((s) => listed.includes(String(s.id).toLowerCase()) || listed.includes(String(s.name).toLowerCase())) : all;
+  if (!listed.length) return all;
+  const lower = (v) => String(v ?? '').toLowerCase();
+  const picked = new Set();
+  for (const l of listed) {
+    const byId = all.filter((s) => lower(s.id) === l);
+    for (const s of byId.length ? byId : all.filter((s) => lower(s.name) === l)) picked.add(s);
+  }
+  return all.filter((s) => picked.has(s));
 }
 
 /** True when there is something to show and every site shown is up: the widget may hide. */
@@ -56,14 +66,21 @@ W.websites = {
     const load = () => api('/websites', 'GET', 8000).then((r) => { data = r; failed = false; }, () => { failed = true; return false; });
     const render = () => {
       const shown = data ? shownSites(data.sites, listed) : [];
-      // the agent unreachable or the section off is never "all up": the widget shows why
-      if (canHide) hide(!failed && !!data?.enabled && allUp(shown));
+      // the agent unreachable or the section off is never "all up": the widget shows why. Before the first answer it stays
+      // as it is (hidden from the start)
+      if (canHide && (data || failed)) hide(!failed && !!data?.enabled && allUp(shown));
       const key = JSON.stringify([data, failed, o.times]);
       if (key === lastKey) return;
       lastKey = key;
-      if (!data) { body.replaceChildren(h('div', 'empty', t(failed ? 'w.unavailable' : 'w.loading'))); return; }
-      if (!data.enabled) { body.replaceChildren(h('div', 'empty', t('w.websites.turnOn'))); return; }
-      if (!shown.length) { body.replaceChildren(h('div', 'empty', t('w.websites.none'))); return; }
+      const empty = (text) => {
+        title.querySelector('.w-sub').textContent = '';
+        box.classList.remove('ws-alert');
+        body.replaceChildren(h('div', 'empty', text));
+      };
+      // a failed refresh never leaves the last rows up as if they were current
+      if (failed || !data) { empty(t(failed ? 'w.unavailable' : 'w.loading')); return; }
+      if (!data.enabled) { empty(t('w.websites.turnOn')); return; }
+      if (!shown.length) { empty(t('w.websites.none')); return; }
       const down = shown.filter((s) => s.state === 'down').length;
       title.querySelector('.w-sub').textContent = down ? t('w.websites.down', { n: down })
         : (() => { const at = Math.max(0, ...shown.map((s) => s.checked || 0)); return at ? fmtHM(new Date(at)) : ''; })();

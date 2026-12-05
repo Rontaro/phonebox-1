@@ -868,7 +868,7 @@ body.solo #general > h2, body.solo #general > .lead { display: none; }
         <h3 data-i18n="s.websites.title">Website status</h3>
         <div class="row" style="margin-bottom:8px"><label class="switch"><input type="checkbox" data-bind="websites.enabled" aria-labelledby="websitesEnabledLabel"><span></span></label> <span id="websitesEnabledLabel" data-i18n="s.websites.enable">Check websites (for the Website status widget and the "a website is down" rule)</span></div>
         <p class="hint" style="margin:0 0 12px" data-i18n="s.websites.hint">Checked from this computer with a plain GET, only while a Website status widget or an enabled rule uses the site: no cookies, at most 3 redirects, the certificate always checked. Up means a 2xx or 3xx answer (or the status you expect) and the word you enter, if any. For a self-signed site press Test, then Pin this certificate. The addresses never reach the phone. See docs/WEBSITES.md.</p>
-        <div class="field" style="max-width:220px"><label for="websitesEvery" data-i18n="s.websites.every">Check every (seconds, at least 30)</label><input id="websitesEvery" type="number" min="30" max="3600" data-bind="websites.everySec" data-type="num"></div>
+        <div class="field" style="max-width:220px"><label for="websitesEvery" data-i18n="s.websites.every">Check every (seconds, at least 30)</label><input id="websitesEvery" type="number" min="30" max="3600" data-bind="websites.everySec" data-type="int"></div>
         <div id="websitesSites"></div>
         <button class="btn sm" id="websitesAdd" data-i18n="s.websites.add">＋ Add a site</button>
       </div>
@@ -3679,7 +3679,7 @@ setInterval(renderOctoPrintState, 3000);
 const WEBSITES_MAX = 8;
 const websiteResult = (r) => r.ok ? t('s.websites.testOk', { code: r.code ?? '?', ms: r.ms ?? '?' })
   : (r.code != null ? r.code + ' · ' : '') + t('w.websites.err.' + (['status', 'word', 'tls', 'dns', 'refused', 'timeout', 'config'].includes(r.errorKind) ? r.errorKind : 'other'));
-const websitesTested = new WeakMap(); // row → when its test answered, so the live state does not overwrite the answer at once
+const websitesTested = new WeakMap(); // row → when its test answered (Infinity while it runs), so the live state does not overwrite the answer at once
 function renderWebsites() {
   const rows = cfg.websites.sites ??= [];
   $('websitesSites').replaceChildren(...rows.map((p, i) => {
@@ -3694,7 +3694,7 @@ function renderWebsites() {
     const pin = h('button', { class: 'btn sm', hidden: true, onclick: () => { p.fingerprint = seen; fingerprint.value = seen; pin.hidden = true; changed(); runTest(); } }, t('s.websites.pin'));
     const fingerprint = text('fingerprint', t('s.websites.fingerprint'), '1 1 100%', 95);
     const runTest = async () => {
-      websitesTested.set(p, Date.now());
+      websitesTested.set(p, Infinity); // while the test runs, the live state leaves "connecting" alone
       const run = ++testRun;
       state.textContent = t('panel.connecting');
       pin.hidden = true;
@@ -3703,6 +3703,7 @@ function renderWebsites() {
         r = await (await fetch('/api/websites/test', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(p) })).json();
       } catch (_) { r = { ok: false, errorKind: 'other' }; }
       if (run !== testRun) return;
+      websitesTested.set(p, Date.now()); // the answer stays 15 s from when it is shown
       state.textContent = websiteResult(r);
       if (r.errorKind === 'tls' && r.fingerprint) { seen = r.fingerprint; pin.hidden = false; state.textContent += ' · ' + t('s.websites.pinHint', { fp: r.fingerprint }); }
     };
