@@ -173,7 +173,10 @@ public class AppApkOverLinkTests
 
             // ... and the same release is not downloaded again every minute, nor on each tap, until the wait is over
             await bad.PrefetchPhoneApkAsync();
-            Assert.Equal(UpdateService.PhoneApkState.Preparing, bad.PhoneApkFor("0.0.1").State);
+            Assert.Equal(UpdateService.PhoneApkState.Failed, bad.PhoneApkFor("0.0.1").State);
+            var refusal = UpdateService.PhoneApkResult(Phone("0.0.1"), bad);
+            Assert.Equal(StatusCodes.Status503ServiceUnavailable, Status(refusal));
+            Assert.Contains("\"preparing\":false", JsonSerializer.Serialize(refusal.GetType().GetProperty("Value")!.GetValue(refusal)));
             await Task.Delay(200);
             Assert.Equal(2, downloads);
             Assert.False(File.Exists(Path.Combine(dir, "b", "dl", $"PhoneBox-{ver}.apk")));

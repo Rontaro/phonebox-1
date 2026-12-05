@@ -113,9 +113,10 @@ public sealed class UpdateService(ConfigStore cfg, AdbReverse adb, IHostApplicat
                 // a failed check (GitHub answering 504 now and then) is retried soon instead of in 6 hours
                 nextCheck = DateTime.UtcNow + (_error?.StartsWith("Update check failed") == true ? TimeSpan.FromMinutes(15) : TimeSpan.FromHours(6));
             }
-            // a phone that updates itself over the paired link (#1274) then gets the APK at once, without waiting on GitHub
-            if (Status().AppUpdate) await PrefetchPhoneApkAsync(ct);
+            // an automatic agent update goes first: an APK download holds the same gate for minutes and must not
+            // hold up the agent's own update when no phone is waiting on it (#1274)
             if (cfg.Get().Updates.Auto) await ApplyAsync(ct, automatic: true);
+            if (Status().AppUpdate) await PrefetchPhoneApkAsync(ct);
             await Task.Delay(TimeSpan.FromMinutes(1), ct);
         }
     }
@@ -274,7 +275,7 @@ public sealed class UpdateService(ConfigStore cfg, AdbReverse adb, IHostApplicat
     }
 
     /// <summary>What <see cref="PhoneApkFor"/> can give a phone app that asks to update itself (#1274).</summary>
-    public enum PhoneApkState { None, Preparing, Ready }
+    public enum PhoneApkState { None, Preparing, Failed, Ready }
 
     // the APK last checked against its release's SHA256SUMS for a phone that updates itself, and its hash, which is
     // checked again each time it is handed out
@@ -316,6 +317,8 @@ public sealed class UpdateService(ConfigStore cfg, AdbReverse adb, IHostApplicat
             return (PhoneApkState.None, null, null);
         if (_phoneApk is { } ready && ready.Version == latest.Version && File.Exists(ready.Path) && HashMatches(ready.Path, ready.Sha256))
             return (PhoneApkState.Ready, ready.Path, ready.Version);
+        if (latest.Version == _phoneApkFailedVersion && DateTime.UtcNow < _phoneApkRetryAt)
+            return (PhoneApkState.Failed, null, null);
         _ = Task.Run(() => PrefetchPhoneApkAsync(life.ApplicationStopping));
         return (PhoneApkState.Preparing, null, null);
     }
@@ -377,6 +380,8 @@ public sealed class UpdateService(ConfigStore cfg, AdbReverse adb, IHostApplicat
         return state switch
         {
             PhoneApkState.Ready => Results.File(path!, "application/vnd.android.package-archive", $"PhoneBox-{version}.apk"),
+            PhoneApkState.Failed => Results.Json(new { error = "The computer could not prepare the update; it will try again later.", preparing = false },
+                statusCode: StatusCodes.Status503ServiceUnavailable),
             PhoneApkState.Preparing => Results.Json(new { error = "The computer is preparing the update; try again in a minute.", preparing = true },
                 statusCode: StatusCodes.Status503ServiceUnavailable),
             _ => Results.NotFound(),
