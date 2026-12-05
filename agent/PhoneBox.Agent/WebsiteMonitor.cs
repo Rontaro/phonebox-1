@@ -204,7 +204,8 @@ public sealed class WebsiteMonitor(ConfigStore config, ILogger<WebsiteMonitor> l
         }
         catch (Exception e) when (e is not OperationCanceledException || !ct.IsCancellationRequested)
         {
-            return new(s.Id!, s.Name!, Down, null, null, ErrorKind(e), now);
+            // the time ran out: whatever the read threw when it was stopped (an IOException mid-body), it is a timeout
+            return new(s.Id!, s.Name!, Down, null, null, deadline.IsCancellationRequested ? "timeout" : ErrorKind(e), now);
         }
     }
 
@@ -223,8 +224,13 @@ public sealed class WebsiteMonitor(ConfigStore config, ILogger<WebsiteMonitor> l
 
     internal static Encoding CharSet(string? name)
     {
-        try { return string.IsNullOrWhiteSpace(name) ? Encoding.UTF8 : Encoding.GetEncoding(name.Trim().Trim('"')); }
-        catch (ArgumentException) { return Encoding.UTF8; }
+        if (string.IsNullOrWhiteSpace(name)) return Encoding.UTF8;
+        name = name.Trim().Trim('"');
+        // windows-1252 and the other code pages come from their provider, which may not be registered yet
+        try { return Encoding.GetEncoding(name); }
+        catch (Exception e) when (e is ArgumentException or NotSupportedException) { }
+        try { return CodePagesEncodingProvider.Instance.GetEncoding(name) ?? Encoding.UTF8; }
+        catch (Exception e) when (e is ArgumentException or NotSupportedException) { return Encoding.UTF8; }
     }
 
     /// <summary>The kind of a failure, for the phone and the settings page; never its text, which can name the address.</summary>

@@ -41,6 +41,15 @@ test('a widget shows only the sites it lists, by name or id, and can leave the r
   await expect(rows.nth(0).locator('.ws-detail')).toHaveText('200');
 });
 
+test('an entry is a site id before it is a name, as the agent picks them', async ({ page }) => {
+  // "Home Server" gets the id home-server, the site named "home-server" gets home-server-2
+  const sites = { enabled: true, sites: [{ ...site('Home Server'), id: 'home-server' }, { ...site('home-server'), id: 'home-server-2' }] };
+  await open(page, config(widget({ sites: 'home-server' }), sites));
+  await expect(page.locator('.w-websites .ws-name')).toHaveText(['Home Server']);
+  await open(page, config(widget({ sites: 'home-server-2' }), sites));
+  await expect(page.locator('.w-websites .ws-name')).toHaveText(['home-server']);
+});
+
 test('with the section off, or no sites, the widget says where to set it up', async ({ page }) => {
   await open(page, config(widget(), { enabled: false, sites: [site('Blog')] }));
   await expect(page.locator('.w-websites .empty')).toHaveText('Turn on Website status in Settings › General');

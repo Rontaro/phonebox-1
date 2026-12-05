@@ -1023,7 +1023,7 @@
         { state: 'down', code: 502, ms: 61, errorKind: 'status' }];
       return json({ enabled: c.enabled === true, sites: (c.sites || []).slice(0, 8).map((s, i) => {
         const name = String(s.name || '').trim() || 'Site';
-        const id = name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'site';
+        const id = s.id || name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'site'; // the saved id, as the agent keeps it
         return c.enabled === true ? { id, name, ...made[i % 3], checked: now() - 20000 } : { id, name, state: 'off', code: null, ms: null, errorKind: null, checked: null };
       }) });
     }

@@ -23,7 +23,7 @@ without its cookies. The phone gets each site's name and result, never its addre
    less than 30.
 5. Add the **Website status** widget to a page (**Web & data**). With **Sites to show** empty it shows every site; list
    names (or ids, the name in lower case with dashes) separated by commas to show only those. An id is kept when
-   another site is added or removed; renaming the site gives it a new one. When an entry is both one site's id and
+   another site is added or removed; renaming the site in Settings gives it a new one. When an entry is both one site's id and
    another site's name, the id wins.
 
 Up to eight sites can be added.

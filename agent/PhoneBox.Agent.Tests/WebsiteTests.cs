@@ -234,6 +234,59 @@ public sealed class WebsiteTests : IDisposable
         Assert.Equal(["home", "blog"], WebsiteMonitor.InUse(store.Get()).Select(s => s.Id));
     }
 
+    [Fact(DisplayName = "A site that sends its headers and then stalls is down with \"timeout\" once the check's time is up")]
+    public async Task StallAfterHeaders()
+    {
+        await using var web = new FakeSite();
+        using var http = WebsiteMonitor.NewClient(null, null);
+        var watch = System.Diagnostics.Stopwatch.StartNew();
+        var r = await WebsiteMonitor.CheckAsync(http, Site(web.Url("/stall"), contains: "never"), CancellationToken.None, TimeSpan.FromMilliseconds(500));
+        Assert.Equal(("down", "timeout"), (r.State, r.ErrorKind));
+        Assert.True(watch.Elapsed < TimeSpan.FromSeconds(10), watch.Elapsed.ToString());
+        // the caller stopping is not a timeout: it ends the check
+        using var stop = new CancellationTokenSource(TimeSpan.FromMilliseconds(300));
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => WebsiteMonitor.CheckAsync(http, Site(web.Url("/stall"), contains: "never"), stop.Token));
+    }
+
+    [Fact(DisplayName = "The page is read in the character set it declares, UTF-8 when it declares none it knows")]
+    public async Task CharacterSet()
+    {
+        await using var web = new FakeSite();
+        using var http = WebsiteMonitor.NewClient(null, null);
+        Assert.Equal("up", (await WebsiteMonitor.CheckAsync(http, Site(web.Url("/latin1"), contains: "café"), CancellationToken.None)).State);
+        Assert.Equal("up", (await WebsiteMonitor.CheckAsync(http, Site(web.Url("/cp1252"), contains: "CAFÉ"), CancellationToken.None)).State);
+        Assert.Equal(1252, WebsiteMonitor.CharSet("windows-1252").CodePage);
+        Assert.Same(Encoding.UTF8, WebsiteMonitor.CharSet("no-such-charset"));
+        Assert.Same(Encoding.UTF8, WebsiteMonitor.CharSet(null));
+    }
+
+    [Fact(DisplayName = "Saved ids stay when another site is removed, typed names are never taken by a number, a renamed site gets a new id")]
+    public void StableIds()
+    {
+        WebsiteConfig Norm(params WebsiteSite[] sites) => WebsiteConfig.Normalized(new WebsiteConfig { Sites = [.. sites] });
+        var first = Norm(new() { Name = "Status!", Url = "http://a.example" }, new() { Name = "Status?", Url = "http://b.example" });
+        Assert.Equal(["status", "status-2"], first.Sites.Select(s => s.Id));
+        // the first one removed: the second keeps the id a rule may name
+        Assert.Equal("status-2", Norm(first.Sites[1]).Sites.Single().Id);
+        // "Spare" renamed to "Home" next to a "Home 2": it takes "Home 3", the typed "Home 2" keeps its name
+        var names = Norm(new() { Name = "Home", Url = "http://a.example" }, new() { Name = "Home", Url = "http://b.example" }, new() { Name = "Home 2", Url = "http://c.example" });
+        Assert.Equal(["Home", "Home 3", "Home 2"], names.Sites.Select(s => s.Name));
+        // an id that does not fit the name any more (the site was renamed by hand) or is taken twice is made again
+        var renamed = Norm(new() { Id = "blog", Name = "Shop", Url = "http://a.example" }, new() { Id = "cart-02", Name = "Cart", Url = "http://b.example" },
+            new() { Id = "a", Name = "A!", Url = "http://c.example" }, new() { Id = "a", Name = "A?", Url = "http://d.example" });
+        Assert.Equal(["shop", "cart", "a", "a-2"], renamed.Sites.Select(s => s.Id));
+    }
+
+    [Fact(DisplayName = "An entry picks the site with that id before a site with that name")]
+    public void IdBeforeName()
+    {
+        (string, string)[] sites = [("home-server", "Home Server"), ("home-server-2", "home-server")];
+        Assert.Equal(["home-server"], WebsiteMonitor.Picked(["HOME-SERVER"], sites));
+        Assert.Equal(["home-server"], WebsiteMonitor.Picked(["home server"], sites));
+        Assert.Equal(["home-server-2"], WebsiteMonitor.Picked(["home-server-2"], sites));
+        Assert.Empty(WebsiteMonitor.Picked(["nobody"], sites));
+    }
+
     private static async Task Until(Func<bool> condition)
     {
         for (var i = 0; i < 100 && !condition(); i++) await Task.Delay(50);
@@ -267,6 +320,24 @@ public sealed class WebsiteTests : IDisposable
                 _methods.Enqueue(ctx.Request.HttpMethod);
                 var res = ctx.Response;
                 var body = "<html>All good</html>";
+                var encoding = Encoding.UTF8;
+                if (path == "/stall")
+                {
+                    // the headers and a first piece of the page, then nothing: the check must give up on its own
+                    _ = Task.Run(async () =>
+                    {
+                        try
+                        {
+                            res.SendChunked = true;
+                            await res.OutputStream.WriteAsync("<html>"u8.ToArray());
+                            await res.OutputStream.FlushAsync();
+                            await Task.Delay(TimeSpan.FromSeconds(20));
+                            res.Close();
+                        }
+                        catch { }
+                    });
+                    continue;
+                }
                 switch (path)
                 {
                     case "/304": res.StatusCode = 304; body = ""; break;
@@ -276,8 +347,10 @@ public sealed class WebsiteTests : IDisposable
                     case "/loop": res.StatusCode = 302; res.RedirectLocation = "/loop"; body = ""; break;
                     case "/cookie": _cookies.Enqueue(ctx.Request.Headers["Cookie"]); res.AppendHeader("Set-Cookie", "session=abc; Path=/"); break;
                     case "/big": body = new string('x', WebsiteConfig.MaxBodyBytes + 100) + "needle"; break;
+                    case "/latin1": res.ContentType = "text/html; charset=iso-8859-1"; body = "<html>Café ouvert</html>"; encoding = Encoding.Latin1; break;
+                    case "/cp1252": res.ContentType = "text/html; charset=\"windows-1252\""; body = "<html>Café ouvert</html>"; encoding = Encoding.Latin1; break;
                 }
-                var bytes = Encoding.UTF8.GetBytes(body);
+                var bytes = encoding.GetBytes(body);
                 try { if (bytes.Length > 0) await res.OutputStream.WriteAsync(bytes); res.Close(); } catch { }
             }
         }

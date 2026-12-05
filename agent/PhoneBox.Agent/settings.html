@@ -3684,9 +3684,9 @@ function renderWebsites() {
   const rows = cfg.websites.sites ??= [];
   $('websitesSites').replaceChildren(...rows.map((p, i) => {
     let testRun = 0;
-    const edited = () => { row.websiteEdited = true; testRun++; state.textContent = ''; pin.hidden = true; };
+    const edited = () => { row.websiteEdited = true; testRun++; websitesTested.delete(p); state.textContent = ''; pin.hidden = true; };
     const text = (key, label, flex, max) => h('input', { type: 'text', value: p[key] ?? '', placeholder: label, 'aria-label': label, maxlength: max, spellcheck: 'false', autocomplete: 'off', style: { flex, minWidth: '0' },
-      oninput: (e) => { p[key] = e.target.value.trim() ? e.target.value : null; edited(); changed(); } });
+      oninput: (e) => { p[key] = e.target.value.trim() ? e.target.value : null; if (key === 'name') delete p.id; edited(); changed(); } }); // a renamed site gets a new id from its new name
     const expect = h('input', { type: 'number', min: 100, max: 599, value: p.expectStatus ?? '', placeholder: t('s.websites.expect'), 'aria-label': t('s.websites.expect'), title: t('s.websites.expect'), style: { flex: '0 0 110px', minWidth: '0' },
       oninput: (e) => { p.expectStatus = Number(e.target.value) || null; edited(); changed(); } });
     const state = h('span', { class: 'hint website-state', role: 'status' });
