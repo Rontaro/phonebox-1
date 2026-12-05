@@ -8,9 +8,30 @@
   only to an older app, and fetches it ahead while an app update is pending. The first time, Android 8 and later ask
   to allow installs from PhoneBox; a pinned panel says to unpin it first. On USB nothing changes (#1274, #1277, by
   [robsonbaioco](https://github.com/robsonbaioco)).
+- Power controls widget: choose which of the sleep, restart and shutdown buttons it shows (part of #1308, request by
+  [muditdua](https://github.com/muditdua)).
+
+## 0.10.13 — 2026-12-05
+
+**New widget:** OctoPrint printer, in the Web & data category: printers run by OctoPrint (OctoPi) on your network,
+with progress, time left, the file and the temperatures. Add it from the page editor's catalog.
+
+- Phone app, for a freeze after about an hour with the computer away (#1291, report by
+  [heysosa18](https://github.com/heysosa18)): while the computer can't be reached the panel no longer asks for
+  permission prompts every 5 seconds (it asks again once the computer answers, within a few seconds), which halves the connections the
+  app opens while it waits. If the app's main thread stops answering for 20 seconds, it now logs that thread's stack, the
+  page bridge's and its open file descriptors by kind (`adb logcat -s PhoneBox`), and before Android 10, where the
+  descriptor limit is about 1024, the descriptor count is logged from 400 instead of 1000.
+>>>>>>> origin/main
 - AI quotas: **OpenCode** can be ticked in Settings › General › AI quotas & CodexBar. Its quota comes through CodexBar
   (`codexbar usage --provider opencode`); the agent's settings check used to drop `opencode` from the shared list, so a
   quotas widget following it showed "No quota providers enabled" (#1295, report by [sunmaxim](https://github.com/sunmaxim)).
+- AI sessions: **Mistral Vibe** sessions can be shown on the widget next to Claude Code, Codex, Grok and the others,
+  behind Settings › General › Vibe sessions (off by default; titles behind a switch of their own). The agent reads each
+  recent session's `listing-summary.json` (or `meta.json`) and lock file under `~/.vibe/logs/session` and keeps only the
+  session id, its times, the project folder, status, model, effort and token counters, plus the title while titles are
+  shared; the preview text and the journals are never kept or sent (#1296, by
+  [seguinGregory](https://github.com/seguinGregory)).
 - Sounds: a chime that plays after a quiet spell (a session finished, a permission prompt, a notification, a timer)
   is no longer lost on slower phones. The panel lets its audio output sleep between chimes, and a phone can need
   0.3–0.4 s after waking it before anything is heard; the tones now wait until it has woken and start 0.4 s later.

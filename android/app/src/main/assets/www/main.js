@@ -28,6 +28,7 @@ import './widgets/klipper.js';
 import './widgets/github-stars.js';
 import './widgets/bambu.js';
 import './widgets/octoprint.js';
+import './widgets/pet.js';
 import './widgets/phoneapps.js';
 
 // PhoneBox desk panel. Pages are grids of widgets, designed in the agent's settings page.
@@ -1253,15 +1254,45 @@ export const setMediaState = (m, fresh = true) => {
 // The state frame carries the agent's last media reading; it reads the players every second only while someone asks.
 // A Now playing or Synced lyrics widget on the page on screen asks every few seconds (#523: on macOS each reading
 // starts a process, so a panel that is merely on screen must not keep it reading).
-let mediaAsked = 0;
-async function watchMedia(now = false) {
-  if (!online || idle() || nightOn || !pageOf('media')) return;
+let mediaAsked = 0, mediaInflight = false, mediaRetryTimer = 0, mediaForcedInflight = false;
+let mediaEpoch = 0, mediaInflightEpoch = -1, mediaRefreshAfter = false;
+function clearMediaRetry() { clearTimeout(mediaRetryTimer); mediaRetryTimer = 0; }
+function invalidateMediaFlight() { mediaEpoch++; clearMediaRetry(); }
+async function watchMedia(now = false, retry = false) {
+  if (!online || idle() || nightOn || !pageOf('media')) { clearMediaRetry(); return; }
+  if (mediaInflight) {
+    if (now) {
+      if (mediaInflightEpoch !== mediaEpoch) mediaRefreshAfter = true;
+      else mediaForcedInflight = true;
+    }
+    return;
+  }
   if (!now && Date.now() - mediaAsked < 4000) return;
+  clearMediaRetry();
+  const epoch = mediaEpoch;
   mediaAsked = Date.now();
+  mediaInflight = true;
+  mediaInflightEpoch = epoch;
+  mediaForcedInflight = now;
+  mediaRefreshAfter = false;
+  let ok = false;
   try {
     const res = await api('/media');
-    if (res && typeof res === 'object' && 'media' in res) setMediaState(res.media);
-  } catch (_) {}
+    if (epoch === mediaEpoch && res && typeof res === 'object' && 'media' in res) setMediaState(res.media);
+    ok = true;
+  } catch (_) {
+    if (epoch === mediaEpoch) mediaAsked = 0; // a failed read must not hold back the next scheduled tick or retry
+  } finally {
+    const stale = epoch !== mediaEpoch;
+    const followUp = mediaRefreshAfter && online && !idle() && !nightOn && pageOf('media');
+    const shouldRetry = !stale && !ok && mediaForcedInflight && !retry && online && !idle() && !nightOn && pageOf('media');
+    mediaInflight = false;
+    mediaInflightEpoch = -1;
+    mediaForcedInflight = false;
+    mediaRefreshAfter = false;
+    if (followUp) watchMedia(true);
+    else if (shouldRetry) mediaRetryTimer = setTimeout(() => { mediaRetryTimer = 0; watchMedia(true, true); }, 500);
+  }
 }
 // The background glow: the accent colour (Settings › Display), or the album art's colour while music plays.
 export let DEFAULT_AMBIENT = '45, 212, 191';
@@ -1923,7 +1954,8 @@ function lockApprovalCard() {
 // while it was down is never replayed. An approval lost that way leaves the command waiting in the dark with nothing
 // on screen, so ask for the list outright as well instead of relying on the event alone. Only while the panel is on
 // screen: the answer is needed when someone is looking, and a phone in a pocket should not poll all night.
-setInterval(() => { if (!PREVIEW && !idle()) loadApprovals(); }, 5000);
+// not while the computer can't be reached: setOnline(true) asks again at once, and each failed ask costs connections (#1291)
+setInterval(() => { if (!PREVIEW && !idle() && online !== false) loadApprovals(); }, 5000);
 
 export async function decide(decision, value, label) {
   const a = approvals[0];
@@ -2076,7 +2108,7 @@ export function handleEvent(e) {
 
 export const WIDGET_ICONS = { phoneapps: '📱', camera: '📹', dictate: '🎙️', spectrum: '📶', 'app-console': '🎛️', discord: '💬', 'discord-bar': '🔊', 'discord-chat': '🗨️', 'discord-pings': '📣', steam: '👥', 'steam-activity': '🔔', slack: '💼', bambu: '🖨️', klipper: '🖨️', octoprint: '🖨️', rules: '⚡', chargecare: '🔋', nextup: '⏭️', moon: '🌙', wordclock: '🔤', clock: '🕒', weather: '⛅', forecast: '🌦️', media: '🎵', clipboard: '📋', lyrics: '🎤', stat: '📈', gauge: '⏲️', chart: '📊', meters: '💾', gpu: '🎮', quotas: '✳️', sessions: '🤖', 'llama-swap': '🦙',
   github: '🐙', 'github-stars': '⭐', processes: '⚙️', shortcuts: '🎛️', button: '🔘', worldclock: '🌍', calendar: '📅', pomodoro: '🍅', focushistory: '📈', countdown: '⏳', note: '📝', command: '💻',
-  push: '📡', mqtt: '🛰️', inbox: '📬', label: '🔤', analog: '🕰️', progress: '📆', stopwatch: '⏱️', timer: '⏲️', alarm: '⏰', counter: '🔢', breathe: '🫁', quote: '💬',
+  push: '📡', mqtt: '🛰️', inbox: '📬', label: '🔤', analog: '🕰️', progress: '📆', stopwatch: '⏱️', timer: '⏲️', alarm: '⏰', counter: '🔢', pet: '💧', breathe: '🫁', quote: '💬',
   checklist: '✅', battery: '🔋', topprocs: '🔥', quotaring: '🎯', volume: '🔊', sun: '🌅', air: '🍃', 'prayer-times': '🕌', hackernews: '📰', hadash: '🏡', feeds: '🗞️', photos: '🖼️', exchange: '💱', crypto: '🪙', image: '🖼️', pcswitch: '🖥️', pagebuttons: '🧭', 'plex-queue': '🎛️', 'plex-playlists': '🎶' };
 
 // ================================================================= pages
@@ -3428,6 +3460,8 @@ export function setNight(on) {
   refreshBatteryReminder?.();
   if (!on) setTorch(false); // the flashlight belongs to the night screen and never outlasts it
   applyBrightness(true);
+  if (on) invalidateMediaFlight();
+  else watchMedia(true);
 }
 
 /** Turns AOD on (the night screen now, until turned off) or off (back to the page, like a tap on the night screen). */
@@ -3928,6 +3962,8 @@ export function setOnline(on) {
   if (on && changed) unreachableSince = 0;
   online = on;
   reconcileUnreachableNight();
+  if (!on && changed) invalidateMediaFlight();
+  if (on && changed) watchMedia(true);
   if (changed) emit('state');
 }
 
@@ -4010,11 +4046,11 @@ export const idle = () => appPaused || document.hidden;
 window.onAppPause = (paused) => {
   const was = idle();
   appPaused = !!paused;
-  if (appPaused) { clearActiveInput(); setTorch(false); }
+  if (appPaused) { clearActiveInput(); setTorch(false); invalidateMediaFlight(); }
   if (was && !idle()) wokeUp();
 };
 document.addEventListener('visibilitychange', () => {
-  if (document.hidden) clearActiveInput();
+  if (document.hidden) { clearActiveInput(); invalidateMediaFlight(); }
   else if (!appPaused) wokeUp();
 });
 // what the paused panel skipped is fetched at once, not at the next interval
