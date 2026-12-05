@@ -14,6 +14,7 @@ import android.os.Looper
 import android.provider.Settings
 import org.json.JSONObject
 import java.io.File
+import java.io.InputStream
 import java.util.concurrent.Executors
 
 /**
@@ -39,29 +40,34 @@ class AppUpdate(context: Context, private val link: AgentLink) {
 
     private val worker = Executors.newSingleThreadExecutor()
 
+    // the agent's response being read, closed by [close] so a teardown ends a download blocked on it
+    @Volatile private var body: InputStream? = null
+    @Volatile private var closed = false
+
     /** Starts the update unless one is running. Returns at once; the outcome arrives through [onState]. */
     fun start() {
-        synchronized(lock) {
-            val now = System.currentTimeMillis()
-            // a tap while the installer's dialog is up (or was left without an answer) starts over; a download in progress
-            // is not started twice. Its requests time out well before RUNNING_MS, so an older one is gone.
-            if (phase == Phase.RUNNING && now - startedAt < RUNNING_MS) return
-            phase = Phase.RUNNING
-            startedAt = now
-            token++
-        }
+        // a download in progress is not started twice, however long it takes; see [UpdateAttempts]
+        val attempt = attempts.begin() ?: return
         try {
             worker.execute {
-                val state = try { run() } catch (_: Exception) { "failed" }
+                val state = try { run(attempt) } catch (_: Exception) { "failed" }
                 // "installing": the installer owns it now and reports through [Receiver]
-                if (state != "installing") finish(state)
+                if (state == "installing") attempts.installing(attempt) else finish(state, attempt)
             }
-        } catch (_: java.util.concurrent.RejectedExecutionException) { finish("idle") }
+        } catch (_: java.util.concurrent.RejectedExecutionException) { finish("idle", attempt) }
     }
 
-    fun close() { worker.shutdownNow() }
+    /**
+     * The activity is gone: no new attempt starts, and a download in progress ends now instead of reading on. Closing
+     * the response's stream makes a read blocked on it throw (at the latest the 30-second read timeout does).
+     */
+    fun close() {
+        closed = true
+        worker.shutdownNow()
+        runCatching { body?.close() }
+    }
 
-    private fun run(): String {
+    private fun run(attempt: Int): String {
         if (pinned()) return "pinned"
         // Android 8+: installing needs the user's per-app "Install unknown apps" switch. Opening it here (and not in the
         // middle of the install) lets the user come back to the panel and tap the update again.
@@ -74,29 +80,25 @@ class AppUpdate(context: Context, private val link: AgentLink) {
         val file = File(context.cacheDir, APK_NAME)
         // the session holds its own copy once written: the file goes, whatever happens
         try {
+            val began = System.currentTimeMillis()
             val reply = link.request("GET", "/api/app/apk", READ_TIMEOUT_MS)
             reply.body.use { body ->
+                this.body = body
+                if (closed) return "idle"                              // torn down while connecting
                 if (reply.code == 404) return "none"
                 // the agent answers at once while it fetches the APK from GitHub, instead of keeping the phone waiting
                 if (reply.code == 503)
                     return if (runCatching { JSONObject(body.bufferedReader().readText()).optBoolean("preparing") }.getOrDefault(false)) "preparing" else "failed"
                 if (reply.code != 200) return "failed"
-                var total = 0L
-                file.outputStream().use { out ->
-                    val buffer = ByteArray(64 * 1024)
-                    while (true) {
-                        val n = body.read(buffer)
-                        if (n < 0) break
-                        total += n
-                        if (total > MAX_APK_BYTES) return "failed"
-                        out.write(buffer, 0, n)
-                    }
-                }
+                val whole = file.outputStream().use { out -> copyApkBody(body, out, MAX_APK_BYTES, began + DOWNLOAD_MS) { closed } }
+                if (!whole) return "failed"
             }
-            if (!isNewerSelf(file)) return "failed"
-            install(file)
+            this.body = null
+            if (closed || !isNewerSelf(file)) return "failed"
+            install(file, attempt)
             return "installing"
         } finally {
+            body = null
             file.delete()
         }
     }
@@ -117,7 +119,7 @@ class AppUpdate(context: Context, private val link: AgentLink) {
         return archive.packageName == context.packageName && versionCode(archive) > versionCode(installed)
     }
 
-    private fun install(file: File) {
+    private fun install(file: File, attempt: Int) {
         val installer = context.packageManager.packageInstaller
         val params = PackageInstaller.SessionParams(PackageInstaller.SessionParams.MODE_FULL_INSTALL)
             .apply { setAppPackageName(context.packageName) }
@@ -132,7 +134,9 @@ class AppUpdate(context: Context, private val link: AgentLink) {
                 }
                 // mutable from Android 12: the installer adds its status and the confirmation intent to it
                 val flags = PendingIntent.FLAG_UPDATE_CURRENT or (if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) PendingIntent.FLAG_MUTABLE else 0)
-                val status = PendingIntent.getBroadcast(context, id, Intent(context, Receiver::class.java).setAction(ACTION_STATUS), flags)
+                // tagged with this attempt, so a late answer for an earlier session never ends a newer attempt
+                val intent = Intent(context, Receiver::class.java).setAction(ACTION_STATUS).putExtra(EXTRA_ATTEMPT, attempt)
+                val status = PendingIntent.getBroadcast(context, id, intent, flags)
                 session.commit(status.intentSender)
             }
         } catch (e: Exception) {
@@ -146,33 +150,38 @@ class AppUpdate(context: Context, private val link: AgentLink) {
     class Receiver : BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent) {
             if (intent.action != ACTION_STATUS) return
+            val attempt = intent.getIntExtra(EXTRA_ATTEMPT, -1)
+            if (!attempts.isCurrent(attempt)) return                           // an earlier session's answer: a newer attempt owns the state
             when (intent.getIntExtra(PackageInstaller.EXTRA_STATUS, PackageInstaller.STATUS_FAILURE)) {
                 PackageInstaller.STATUS_PENDING_USER_ACTION -> {
                     @Suppress("DEPRECATION")
                     val confirm = intent.getParcelableExtra<Intent>(Intent.EXTRA_INTENT)
-                    if (confirm == null) { finish("failed"); return }
-                    awaitConfirmation()
-                    try { context.startActivity(confirm.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) } catch (_: Exception) { finish("failed") }
+                    if (confirm == null) { finish("failed", attempt); return }
+                    awaitConfirmation(attempt)
+                    try { context.startActivity(confirm.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) } catch (_: Exception) { finish("failed", attempt) }
                 }
                 // on success Android replaces the app and ends this process; nothing to show
-                PackageInstaller.STATUS_SUCCESS -> finish("idle")
-                PackageInstaller.STATUS_FAILURE_ABORTED -> finish("idle") // the user said no in the installer's dialog
-                else -> finish("failed")
+                PackageInstaller.STATUS_SUCCESS -> finish("idle", attempt)
+                PackageInstaller.STATUS_FAILURE_ABORTED -> finish("idle", attempt) // the user said no in the installer's dialog
+                else -> finish("failed", attempt)
             }
         }
     }
 
-    private enum class Phase { IDLE, RUNNING, CONFIRM }
-
     companion object {
         private const val APK_NAME = "PhoneBox-update.apk"
         private const val ACTION_STATUS = "net.oxog.phonebox.deskpanel.APP_UPDATE_STATUS"
+        private const val EXTRA_ATTEMPT = "net.oxog.phonebox.deskpanel.APP_UPDATE_ATTEMPT"
         /** Per read: the agent answers at once (it never fetches from GitHub inside the request), and the APK is ~3 MB. */
         private const val READ_TIMEOUT_MS = 30_000
         /** The release APK is about 3 MB; a body far larger than any release is no APK of ours. */
         private const val MAX_APK_BYTES = 100L * 1024 * 1024
-        /** Longer than a download can take with [READ_TIMEOUT_MS], so a second tap never overlaps a slow first one. */
-        private const val RUNNING_MS = 180_000L
+        /** The whole download, however it trickles in: the ~3 MB APK comes over the local network in seconds. */
+        private const val DOWNLOAD_MS = 300_000L
+        /** Past any attempt that is still running: the download's bound plus a read and the install session. */
+        private const val RUNNING_STALE_MS = DOWNLOAD_MS + 2 * READ_TIMEOUT_MS + 60_000L
+        /** Only the safety for an installer's answer that never arrives: a new tap is then allowed again. */
+        private const val INSTALLING_MS = 180_000L
         /** How long the panel says "confirm on the screen" when the installer's dialog never answers. */
         private const val CONFIRM_MS = 120_000L
 
@@ -180,22 +189,19 @@ class AppUpdate(context: Context, private val link: AgentLink) {
         @Volatile var onState: ((String) -> Unit)? = null
 
         // per process: the installer's answer can arrive after the activity that started it is gone
-        private val lock = Any()
-        private var phase = Phase.IDLE
-        private var startedAt = 0L
-        private var token = 0
+        private val attempts = UpdateAttempts(RUNNING_STALE_MS, INSTALLING_MS)
         private val main by lazy { Handler(Looper.getMainLooper()) }
 
-        private fun finish(state: String) {
-            synchronized(lock) { phase = Phase.IDLE; startedAt = 0L }
-            onState?.invoke(state)
+        /** Ends [attempt]; nothing happens when a newer attempt has started since, which owns the state now. */
+        private fun finish(state: String, attempt: Int) {
+            if (attempts.end(attempt)) onState?.invoke(state)
         }
 
-        private fun awaitConfirmation() {
-            val mine = synchronized(lock) { phase = Phase.CONFIRM; token }
+        private fun awaitConfirmation(attempt: Int) {
+            if (!attempts.confirming(attempt)) return
             onState?.invoke("confirm")
             // a dialog that never shows or never answers must not leave "confirm on the screen" up for good
-            main.postDelayed({ if (synchronized(lock) { phase == Phase.CONFIRM && token == mine }) finish("idle") }, CONFIRM_MS)
+            main.postDelayed({ if (attempts.confirmingAttempt() == attempt) finish("idle", attempt) }, CONFIRM_MS)
         }
 
         /**
@@ -203,7 +209,7 @@ class AppUpdate(context: Context, private val link: AgentLink) {
          * process first), so "confirm on the screen" goes.
          */
         fun onPanelResumed() {
-            if (synchronized(lock) { phase == Phase.CONFIRM }) finish("idle")
+            attempts.confirmingAttempt()?.let { finish("idle", it) }
         }
 
         @Suppress("DEPRECATION")
