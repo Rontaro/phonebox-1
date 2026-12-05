@@ -211,7 +211,7 @@ public class AppApkOverLinkTests
             var gate = (SemaphoreSlim)typeof(UpdateService).GetField("_gate", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(svc)!;
             Assert.True(gate.Wait(0));                                 // released for the next update
             gate.Release();
-            Assert.Equal(UpdateService.PhoneApkState.Preparing, svc.PhoneApkFor("0.0.1").State);
+            Assert.Equal(UpdateService.PhoneApkState.Failed, svc.PhoneApkFor("0.0.1").State);
         }
         finally { try { Directory.Delete(dir, true); } catch { } }
     }
