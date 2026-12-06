@@ -250,6 +250,24 @@ public sealed class PagePictureTests : IDisposable
     }
 
     [Fact]
+    public void ALongPageIdNeverSharesAFileWithTheIdItIsShortenedTo()
+    {
+        var store = new PagePictures(Pictures);
+        var longId = new string('a', 101);
+        var shortId = PagePictures.Name(longId).Replace('_', '-'); // a page id that looks just like the shortened name
+        Assert.True(PagePictures.ValidId(shortId));
+        Assert.Equal(PagePictures.MaxNameLength, shortId.Length);
+        Assert.Null(store.Save(longId, Png));
+        Assert.Null(store.Save(shortId, Jpeg));
+        Assert.Equal("image/png", store.Read(longId)!.Value.ContentType);
+        Assert.Equal("image/jpeg", store.Read(shortId)!.Value.ContentType);
+        Assert.Null(store.Remove(shortId));
+        Assert.NotNull(store.Read(longId));
+        store.Cleanup(() => [longId]); // the shortened name is recognized as the long page's own
+        Assert.NotNull(store.Read(longId));
+    }
+
+    [Fact]
     public void APictureThatCouldNotBeDeletedIsNeverServedAgain()
     {
         if (!OperatingSystem.IsWindows()) return; // other systems delete an open file

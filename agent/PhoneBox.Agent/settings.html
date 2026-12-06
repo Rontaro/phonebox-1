@@ -5983,6 +5983,16 @@ async function sendPagePicture(id, method, body, type) {
     const j = await res.json().catch(() => ({}));
     if (j.version) cfgVersion = j.version; // first, as for the wallpaper: a failed removal can still move the version
     if (!res.ok) throw new Error(j.error || t('s.k.uploadFailed'));
+    const entry = pagePics.get(id);
+    if (method === 'DELETE' && entry) {
+      // gone now, whether or not the read below gets an answer; a read started before the removal is ignored
+      entry.refresh++;
+      if (entry.url) URL.revokeObjectURL(entry.url);
+      Object.assign(entry, { url: null, shown: null, failedAt: 0 });
+      const row = $('pagePicRow');
+      if (row && curPage()?.id === id) row.replaceWith(pagePictureRow(curPage()));
+      queuePreview();
+    }
     toast(t(method === 'DELETE' ? 's.js.photoBgImageRemoved' : 's.js.photoBgImageSaved'));
   } catch (err) { toast(err.message, true); }
   refreshPagePicture(id);

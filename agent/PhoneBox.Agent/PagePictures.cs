@@ -28,10 +28,16 @@ public sealed class PagePictures(string? dir = null)
     public static bool ValidId(string? id) =>
         id is { Length: > 0 } && id.All(c => c is (>= 'a' and <= 'z') or (>= '0' and <= '9') or '-');
 
-    /// <summary>The file name for a page id: the id itself, or for a very long one (a long page title) its start and a
-    /// hash of the whole id, so every page id has a short name of its own.</summary>
+    /// <summary>The file name for a page id: the id itself, or for a very long one (a long page title) its start, an
+    /// underscore and a hash of the whole id, so every page id has a short name of its own. A page id never has an
+    /// underscore, so no page id is the shortened name of another.</summary>
     internal static string Name(string id) => id.Length <= MaxNameLength ? id
-        : id[..(MaxNameLength - 17)] + "-" + Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(id)))[..16];
+        : id[..(MaxNameLength - 17)] + "_" + Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(id)))[..16];
+
+    /// <summary>Whether a file name is one <see cref="Name"/> makes: a page id up to the longest length, or a shortened one.</summary>
+    internal static bool OwnName(string name) => name.Length <= MaxNameLength && (ValidId(name)
+        || (name.Length == MaxNameLength && name[MaxNameLength - 17] == '_'
+            && ValidId(name[..(MaxNameLength - 17)]) && name[(MaxNameLength - 16)..].All(char.IsAsciiHexDigitLower)));
 
     private WallpaperStore? Store(string name)
     {
@@ -114,7 +120,7 @@ public sealed class PagePictures(string? dir = null)
         foreach (var name in dead)
         {
             // a name that is not one this class writes is never served, so it is left alone
-            if (!ValidId(name) || name.Length > MaxNameLength) continue;
+            if (!OwnName(name)) continue;
             // a file that stays (held open) is tried again at the next save: its page is gone, so it is never served
             if (Store(name)!.Remove() is null) lock (_gate) { _stores.Remove(name); Unmark(name); }
             else lock (_gate) MarkStale(name); // nor to a page that later takes the id
