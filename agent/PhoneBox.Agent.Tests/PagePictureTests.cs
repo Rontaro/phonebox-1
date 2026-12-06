@@ -207,10 +207,74 @@ public sealed class PagePictureTests : IDisposable
         const string body = """{"pages":[{"id":"home","title":"Home","widgets":[]},{"id":"","title":"Music","widgets":[]}]}""";
         Assert.Null(cfg.Save(body, cfg.Version, out _));
         Assert.Contains("music", cfg.Get().Pages.Select(p => p.Id));
-        var sent = JsonSerializer.Deserialize<AgentConfig>(body, ConfigStore.ReadOpts)!.Pages.Select(p => p.Id);
-        store.SettingsSaved(before, sent, () => cfg.Get().Pages.Select(p => p.Id));
+        store.SettingsSaved(before, Kept(body), () => cfg.Get().Pages.Select(p => p.Id));
         Assert.Null(store.Read("music")); // the new page starts without the old one's picture
         Assert.NotNull(store.Read("home"));
+    }
+
+    // as PUT /api/settings works out the ids a save kept: the explicit ids it was sent, as the settings store them
+    private static IEnumerable<string> Kept(string body) =>
+        (JsonSerializer.Deserialize<AgentConfig>(body, ConfigStore.ReadOpts)!.Pages ?? []).Where(p => p is not null)
+            .Select(p => ConfigStore.ExplicitPageId(p.Id)).Where(id => id != "");
+
+    [Fact]
+    public void AnIdSentInAnotherSpellingKeepsItsPicture()
+    {
+        var cfg = Config(TwoPages);
+        var store = new PagePictures(Pictures);
+        Assert.Null(store.Save("music", Png));
+        var before = cfg.Get().Pages.Select(p => p.Id).ToList();
+        // a script that sends " Music " (and a null entry): the settings store it as "music", so its picture stays
+        const string body = """{"pages":[null,{"id":" Music ","title":"Music","widgets":[]},{"id":"home","title":"Home","widgets":[]}]}""";
+        Assert.Null(cfg.Save(body, cfg.Version, out _));
+        Assert.Contains("music", cfg.Get().Pages.Select(p => p.Id));
+        store.SettingsSaved(before, Kept(body), () => cfg.Get().Pages.Select(p => p.Id));
+        Assert.NotNull(store.Read("music"));
+    }
+
+    [Fact]
+    public void AVeryLongPageIdGetsAShortFileOfItsOwn()
+    {
+        var store = new PagePictures(Pictures);
+        var a = new string('a', 150);
+        var b = new string('a', 149) + "b"; // the same start
+        Assert.Null(store.Save(a, Png));
+        Assert.Null(store.Save(b, Jpeg));
+        Assert.Equal("image/png", store.Read(a)!.Value.ContentType);
+        Assert.Equal("image/jpeg", store.Read(b)!.Value.ContentType);
+        Assert.All(Directory.EnumerateFiles(Pictures), f => Assert.True(Path.GetFileNameWithoutExtension(f).Length <= PagePictures.MaxNameLength));
+        store.Cleanup(() => [a]); // b's page is gone: its picture goes, a's stays
+        Assert.NotNull(store.Read(a));
+        Assert.Null(store.Read(b));
+        Assert.Single(Directory.EnumerateFiles(Pictures));
+    }
+
+    [Fact]
+    public void APictureThatCouldNotBeDeletedIsNeverServedAgain()
+    {
+        if (!OperatingSystem.IsWindows()) return; // other systems delete an open file
+        var cfg = Config(TwoPages);
+        var store = new PagePictures(Pictures);
+        Assert.Null(store.Save("music", Png));
+        var file = Path.Combine(Pictures, "music.png");
+        var held = new FileStream(file, FileMode.Open, FileAccess.Read, FileShare.None);
+        try
+        {
+            // Music removed and a new page given its id in the same save, while the old file is held open
+            var before = cfg.Get().Pages.Select(p => p.Id).ToList();
+            const string body = """{"pages":[{"id":"home","title":"Home","widgets":[]},{"id":"","title":"Music","widgets":[]}]}""";
+            Assert.Null(cfg.Save(body, cfg.Version, out _));
+            store.SettingsSaved(before, Kept(body), () => cfg.Get().Pages.Select(p => p.Id));
+            Assert.True(File.Exists(file));
+            Assert.Null(store.Read("music"));                       // not served to the new page
+            Assert.Null(new PagePictures(Pictures).Read("music"));  // nor after a restart
+            Assert.Null(store.Revision("music"));
+        }
+        finally { held.Dispose(); }
+        Assert.Null(store.Read("music"));  // deleted now that it can be, and still not served
+        Assert.False(File.Exists(file));
+        Assert.Null(store.Save("music", Jpeg)); // the new page can have a picture of its own
+        Assert.Equal("image/jpeg", store.Read("music")!.Value.ContentType);
     }
 
     [Fact]

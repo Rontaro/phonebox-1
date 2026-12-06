@@ -516,7 +516,10 @@ app.MapPut("/api/settings", async (HttpRequest req, ConfigStore cfg, ControlDeck
         var pagesBefore = cfg.Get().Pages.Select(p => p.Id).ToList();
         err = cfg.Save(body, expected, out savedVersion);
         // a removed page's picture goes with it, even when a new page in the same save is given its freed id
-        if (err is null) pagePictures.SettingsSaved(pagesBefore, proposed?.Pages?.Select(p => p.Id), () => cfg.Get().Pages.Select(p => p.Id));
+        if (err is null)
+            pagePictures.SettingsSaved(pagesBefore,
+                (proposed?.Pages ?? []).Where(p => p is not null).Select(p => ConfigStore.ExplicitPageId(p.Id)).Where(id => id != ""),
+                () => cfg.Get().Pages.Select(p => p.Id));
     }
     if (err == ConfigStore.Conflict) return Results.Json(new { error = err }, statusCode: StatusCodes.Status409Conflict);
     if (err is not null) return Results.BadRequest(new { error = err });

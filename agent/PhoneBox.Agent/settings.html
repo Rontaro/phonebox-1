@@ -2133,7 +2133,7 @@ function sendPreview() {
   const known = savedPageIds();
   for (const page of config.pages || []) {
     // a page's picture is fetched the first time the preview needs it; it calls back here when it arrives
-    if (page.photoBg?.source === 'image' && known.has(page.id) && !pagePics.has(page.id)) refreshPagePicture(page.id);
+    if (page.photoBg?.source === 'image' && known.has(page.id) && pagePictureStale(page.id)) refreshPagePicture(page.id);
     const shown = pagePics.get(page.id)?.shown;
     if (shown) page.pictureRev = shown; else delete page.pictureRev;
   }
@@ -5919,6 +5919,11 @@ function forgetPagePics() {
   for (const entry of pagePics.values()) { entry.refresh++; if (entry.url) URL.revokeObjectURL(entry.url); }
   pagePics.clear();
 }
+// whether a page's picture should be (read again): never read, or the last read failed a while ago
+function pagePictureStale(id) {
+  const entry = pagePics.get(id);
+  return !entry || (entry.failedAt > 0 && Date.now() - entry.failedAt > 5000);
+}
 function savedPageIds() {
   try { return new Set((JSON.parse(saved || '{}').pages || []).map((p) => p.id)); } catch (_) { return new Set(); }
 }
@@ -5926,12 +5931,23 @@ async function refreshPagePicture(id) {
   const entry = pagePics.get(id) || { refresh: 0 };
   pagePics.set(id, entry);
   const mine = ++entry.refresh;
-  let url = null;
+  // a 404 means no picture; anything else that fails (the agent restarting, a network error) keeps what is shown and
+  // is tried again a few seconds later, so the thumbnail, Remove and the preview come back without a reload
+  let url = null, failed = false;
   try {
     const res = await fetch('/api/wallpaper?page=' + encodeURIComponent(id) + '&v=' + Date.now(), { cache: 'no-store' });
     if (res.ok) url = URL.createObjectURL(await res.blob());
-  } catch (_) { }
+    else if (res.status !== 404) failed = true;
+  } catch (_) { failed = true; }
   if (mine !== entry.refresh) { if (url) URL.revokeObjectURL(url); return; }
+  entry.failedAt = failed ? Date.now() : 0;
+  if (failed) {
+    setTimeout(() => {
+      const wanted = cfg?.pages?.some((x) => x.id === id && x.photoBg?.source === 'image');
+      if (wanted && pagePics.get(id) === entry && pagePictureStale(id)) refreshPagePicture(id);
+    }, 5500);
+    return;
+  }
   if (entry.url) URL.revokeObjectURL(entry.url);
   entry.url = url;
   entry.shown = url ? 'settings-' + mine : null; // a new address for each picture, which the agent never caches
@@ -5944,7 +5960,7 @@ function pagePictureRow(p) {
   const known = p.id && savedPageIds().has(p.id);
   if (!known) return h('p', { id: 'pagePicRow', class: 'hint', style: { margin: '8px 0 0' } }, t('s.js.photoBgSaveFirst'));
   const entry = pagePics.get(p.id);
-  if (!entry) refreshPagePicture(p.id);
+  if (pagePictureStale(p.id)) refreshPagePicture(p.id);
   const file = h('input', { type: 'file', accept: '.jpg,.jpeg,.png,.webp,image/jpeg,image/png,image/webp', style: { display: 'none' }, onchange: (e) => {
     const f = e.target.files[0];
     e.target.value = '';

@@ -110,14 +110,17 @@ and choose its **Picture**:
   you choose it, like the wallpaper. The page must have been saved once first, so the agent knows it. Until a picture
   is chosen the page keeps the wallpaper. Turning the photo background off keeps the picture and its options for
   when it is turned on again; removing the page deletes its picture when the settings are saved, also when a new page
-  saved at the same time gets the removed page's id.
+  saved at the same time gets the removed page's id. A picture that can't be deleted at once (a file held open by
+  another program on Windows) is no longer shown, and is deleted as soon as it can be.
 
 **Dim** (0–90 %, default 45) lays black over the picture and **Blur** (0–20 px, default 0) softens it, as for the
 wallpaper; both are saved with the other settings. On a page with its own picture, the picture covers the wallpaper.
 
 Page pictures are kept next to the settings as `page-pictures/<page id>.<ext>`. The panel asks the agent for one with
-the page and its revision in the address (`/api/wallpaper?page=<id>&v=<revision>`), so it is cached like the wallpaper
-and loaded again only when it changes; uploading and removing stay on this computer
+the page and its revision in the address (`/api/wallpaper?page=<id>&v=<revision>`), like the wallpaper: a browser
+keeps it until the picture changes, while the Android app loads it again each time the panel reloads. The panel asks
+for the pictures of all its pages that use one when it builds its pages, not only for the page on screen. Uploading
+and removing stay on this computer
 (`/api/settings/wallpaper?page=<id>`). In `config.json` the options are the page's `photoBg`:
 `{ "enabled": true, "dim": 45, "blur": 0, "source": "photos" }`, where `source` is `photos` or `image`; any other
 value reads as `photos`.

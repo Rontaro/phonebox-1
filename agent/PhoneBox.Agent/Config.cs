@@ -1629,6 +1629,10 @@ public sealed partial class ConfigStore(string path)
 
     private static string LayoutId(string text, string fallback) => Slug(text) is { Length: > 0 } id ? id : fallback;
 
+    /// <summary>The id a page sent with an explicit id is saved under (before a "-2" for a duplicate), or "" when it
+    /// has none of its own.</summary>
+    internal static string ExplicitPageId(string? id) => string.IsNullOrWhiteSpace(id) ? "" : Slug(id);
+
     private static string UniqueLayoutId(string id, HashSet<string> used)
     {
         var unique = id;

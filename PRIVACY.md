@@ -17,9 +17,11 @@ Last updated: 2026-11-26 (PhoneBox 0.9.30).
   cameras with their passwords) and your shortcuts' commands are not left out.
 - **Wallpaper and page pictures**: the wallpaper (Settings › Display) and the pictures you choose for a page's photo
   background (Settings › Pages, **A picture for this page**) are kept next to `config.json` (`wallpaper.<ext>` and
-  `page-pictures/<page id>.<ext>`) and sent only to your own phone over USB or the paired Wi-Fi link, when its panel
-  shows them. They go to no online service or third party, and they are uploaded and removed only from the settings
-  page on this computer. A page's picture is deleted when the page is removed.
+  `page-pictures/<page id>.<ext>`) and sent only to your own phone over USB or the paired Wi-Fi link: the wallpaper
+  while it is set, and the pictures of all the pages that use one when the panel builds its pages (also pages that are
+  not on screen). They go to no online service or third party, and they are uploaded and removed only from the
+  settings page on this computer. A page's picture is deleted when the page is removed; one that can't be deleted at
+  once (a file held open by another program) is no longer sent, and is deleted as soon as it can be.
 - **Discord login**: if you use the Discord widget, `discord-token.json` next to `config.json` holds the access and
   refresh token Discord gave PhoneBox (on macOS and Linux readable only by your user).
 - **MQTT broker login**: the address, user name and password you enter in **Settings › General › MQTT** are stored in
