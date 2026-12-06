@@ -5,9 +5,10 @@ namespace PhoneBox.Agent;
 /// <summary>
 /// The panel's wallpaper: one picture the user uploads in the settings page (JPEG, PNG or WEBP), kept in the config
 /// folder as wallpaper.&lt;ext&gt; and drawn behind every page. The panel asks for it with its revision in the URL, so
-/// the phone may keep it as long as it likes and loads it again only when it changes.
+/// the phone may keep it as long as it likes and loads it again only when it changes. <see cref="PagePictures"/> keeps
+/// one per page the same way, under another folder and named after the page.
 /// </summary>
-public sealed class WallpaperStore(string? dir = null)
+public sealed class WallpaperStore(string? dir = null, string name = "wallpaper")
 {
     /// <summary>4 MB: a phone decodes the whole picture into memory, and the app fetches it again on each panel
     /// reload, so a smaller picture (a phone screen needs no more than about 2400 px) is kinder to both.</summary>
@@ -25,7 +26,7 @@ public sealed class WallpaperStore(string? dir = null)
     // the content revision of the file it was computed from: a file replaced or deleted by hand gets a new one
     private (string Path, long Length, DateTime Written, long Revision)? _revision;
 
-    private string PathFor(string ext) => Path.Combine(_dir, "wallpaper" + ext);
+    private string PathFor(string ext) => Path.Combine(_dir, name + ext);
 
     /// <summary>A value that changes with the picture, or null when there is none. Hashed again only when the file
     /// changed (size or time); a file deleted by hand is noticed at once, and a failed read is not remembered.</summary>

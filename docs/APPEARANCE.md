@@ -99,6 +99,27 @@ time the panel reloads (over USB or Wi-Fi), so a picture about the size of the p
 Blur is redrawn by the phone; on older phones keep it at 0. In `config.json` the look is `display.wallpaper`:
 `{ "dim": 45, "blur": 0 }`.
 
+## Page photo background
+
+A page can have a background of its own: in **Settings › Pages**, turn on **Photo background** under the page's name
+and choose its **Picture**:
+
+- **Photo frame pictures** (the default): the pictures of the Photo frame's source (Settings › General › Photo frame),
+  a new one fading in every minute, only on the page being shown.
+- **A picture for this page**: one JPEG, PNG or WEBP picture (up to 4 MB, no SVG) for this page only, saved as soon as
+  you choose it, like the wallpaper. The page must have been saved once first, so the agent knows it. Until a picture
+  is chosen the page keeps the wallpaper. Removing the page deletes its picture at the next save.
+
+**Dim** (0–90 %, default 45) lays black over the picture and **Blur** (0–20 px, default 0) softens it, as for the
+wallpaper; both are saved with the other settings. On a page with its own picture, the picture covers the wallpaper.
+
+Page pictures are kept next to the settings as `page-pictures/<page id>.<ext>`. The panel asks the agent for one with
+the page and its revision in the address (`/api/wallpaper?page=<id>&v=<revision>`), so it is cached like the wallpaper
+and loaded again only when it changes; uploading and removing stay on this computer
+(`/api/settings/wallpaper?page=<id>`). In `config.json` the options are the page's `photoBg`:
+`{ "enabled": true, "dim": 45, "blur": 0, "source": "photos" }`, where `source` is `photos` or `image`; any other
+value reads as `photos`.
+
 ## Configuration
 
 The same optional object is supported at `display.appearance`, `pages[].appearance` and
