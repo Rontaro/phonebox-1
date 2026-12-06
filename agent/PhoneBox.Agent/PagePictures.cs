@@ -21,7 +21,7 @@ public sealed class PagePictures(string? dir = null)
         if (!ValidId(id)) return null;
         lock (_gate)
         {
-            if (!_stores.TryGetValue(id!, out var store)) _stores[id!] = store = new WallpaperStore(_dir, id!);
+            if (!_stores.TryGetValue(id!, out var store)) _stores[id!] = store = new WallpaperStore(_dir, id!, "page picture");
             return store;
         }
     }
@@ -37,6 +37,18 @@ public sealed class PagePictures(string? dir = null)
 
     /// <returns>An error message when a file could not be deleted (it would still be served), or null.</returns>
     public string? Remove(string? id) => For(id)?.Remove();
+
+    /// <summary>
+    /// After a settings save: deletes the pictures of the pages that were saved before and are not among the ids the
+    /// save sent (a page removed in the settings, even if a new page there is then given its freed id), then those of
+    /// any page that no longer exists.
+    /// </summary>
+    public void SettingsSaved(IEnumerable<string> before, IEnumerable<string>? sent, Func<IEnumerable<string>> liveIds)
+    {
+        var kept = new HashSet<string>(sent ?? [], StringComparer.Ordinal);
+        foreach (var id in before.Where(id => !kept.Contains(id)).Distinct(StringComparer.Ordinal)) Remove(id);
+        Cleanup(liveIds);
+    }
 
     /// <summary>Deletes the pictures of pages that no longer exist (removed, or renamed into another id).</summary>
     public void Cleanup(Func<IEnumerable<string>> liveIds)

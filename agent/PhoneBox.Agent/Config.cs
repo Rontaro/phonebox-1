@@ -155,7 +155,7 @@ public sealed class AgentConfig
         {
             p.Id, p.Title, p.Icon, p.Enabled, p.IdleSec, p.Appearance, p.PhotoBg, p.Upright,
             // the page's own picture (photo background "A picture for this page"): its revision goes in the address
-            pictureRev = p.PhotoBg is { Source: PhotoBgConfig.ImageSource } && pagePicture?.Invoke(p.Id) is { } pictureRev
+            pictureRev = p.PhotoBg is { Enabled: true, Source: PhotoBgConfig.ImageSource } && pagePicture?.Invoke(p.Id) is { } pictureRev
                 ? pictureRev.ToString(System.Globalization.CultureInfo.InvariantCulture) : null,
             widgets = (p.Widgets ?? []).Select(w => new
             {
@@ -1560,7 +1560,8 @@ public sealed partial class ConfigStore(string path)
                 photoBg.Dim = Math.Clamp(photoBg.Dim, 0, 90);
                 photoBg.Blur = Math.Clamp(photoBg.Blur, 0, 20);
                 photoBg.Source = photoBg.Source == PhotoBgConfig.ImageSource ? PhotoBgConfig.ImageSource : PhotoBgConfig.PhotosSource;
-                if (!photoBg.Enabled) p.PhotoBg = null;
+                // turned off, a page's own picture keeps its choice (its picture stays on disk), so turning it on brings it back
+                if (!photoBg.Enabled && photoBg.Source != PhotoBgConfig.ImageSource) p.PhotoBg = null;
             }
             var originalId = p.Id;
             p.Id = reservedPages.TryGetValue(p, out var reservedPage)

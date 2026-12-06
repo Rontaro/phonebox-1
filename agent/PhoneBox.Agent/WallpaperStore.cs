@@ -8,7 +8,7 @@ namespace PhoneBox.Agent;
 /// the phone may keep it as long as it likes and loads it again only when it changes. <see cref="PagePictures"/> keeps
 /// one per page the same way, under another folder and named after the page.
 /// </summary>
-public sealed class WallpaperStore(string? dir = null, string name = "wallpaper")
+public sealed class WallpaperStore(string? dir = null, string name = "wallpaper", string noun = "wallpaper")
 {
     /// <summary>4 MB: a phone decodes the whole picture into memory, and the app fetches it again on each panel
     /// reload, so a smaller picture (a phone screen needs no more than about 2400 px) is kinder to both.</summary>
@@ -114,7 +114,7 @@ public sealed class WallpaperStore(string? dir = null, string name = "wallpaper"
             {
                 // Read looks in a fixed order: an old file that could not be deleted would still be served
                 try { File.Delete(target); } catch { }
-                return "The previous wallpaper is in use and could not be replaced. Try again in a moment.";
+                return $"The previous {noun} is in use and could not be replaced. Try again in a moment.";
             }
         }
         return null;
@@ -127,7 +127,7 @@ public sealed class WallpaperStore(string? dir = null, string name = "wallpaper"
         lock (_gate)
         {
             RemoveLocked();
-            return Current() is null ? null : "The wallpaper is in use and could not be removed. Try again in a moment.";
+            return Current() is null ? null : $"The {noun} is in use and could not be removed. Try again in a moment.";
         }
     }
 

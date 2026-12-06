@@ -39,7 +39,8 @@ public sealed class PagePictureTests : IDisposable
               {"id":"a","title":"A","widgets":[],"photoBg":{"enabled":true,"dim":200,"blur":50,"source":"video"}},
               {"id":"b","title":"B","widgets":[],"photoBg":{"enabled":true,"dim":-5,"blur":-1,"source":"image"}},
               {"id":"c","title":"C","widgets":[],"photoBg":{"enabled":true}},
-              {"id":"d","title":"D","widgets":[],"photoBg":{"enabled":false,"source":"image"}}
+              {"id":"d","title":"D","widgets":[],"photoBg":{"enabled":false,"source":"image","blur":5}},
+              {"id":"e","title":"E","widgets":[],"photoBg":{"enabled":false,"source":"photos"}}
             ]}
             """).Get();
         var a = cfg.Pages.Single(p => p.Id == "a").PhotoBg!;
@@ -48,7 +49,16 @@ public sealed class PagePictureTests : IDisposable
         Assert.Equal((0, 0, "image"), (b.Dim, b.Blur, b.Source));
         var c = cfg.Pages.Single(p => p.Id == "c").PhotoBg!;
         Assert.Equal((45, 0, "photos"), (c.Dim, c.Blur, c.Source)); // the defaults, as before this option
-        Assert.Null(cfg.Pages.Single(p => p.Id == "d").PhotoBg); // off is off, whatever its source
+        // off, a page's own picture keeps its options (turned on again, it comes back); the Photo frame's is dropped as before
+        var d = cfg.Pages.Single(p => p.Id == "d").PhotoBg!;
+        Assert.Equal((false, 5, "image"), (d.Enabled, d.Blur, d.Source));
+        Assert.Null(cfg.Pages.Single(p => p.Id == "e").PhotoBg);
+        // and it is off for the phone: no picture to load, and no folder scan
+        var json = JsonSerializer.Serialize(cfg.ToPublic(pagePicture: _ => 1), ConfigStore.WriteOpts);
+        using var doc = JsonDocument.Parse(json);
+        var pd = doc.RootElement.GetProperty("pages").EnumerateArray().Single(p => p.GetProperty("id").GetString() == "d");
+        Assert.False(pd.TryGetProperty("pictureRev", out _));
+        Assert.False(pd.GetProperty("photoBg").GetProperty("enabled").GetBoolean());
     }
 
     [Fact]
@@ -183,6 +193,35 @@ public sealed class PagePictureTests : IDisposable
         Assert.Null(cfg.Save("""{"pages":[{"id":"home","title":"Home","widgets":[]}]}""", cfg.Version, out _));
         store.Cleanup(() => cfg.Get().Pages.Select(p => p.Id)); // as PUT /api/settings does after a save
         Assert.Null(store.Read("music"));
+    }
+
+    [Fact]
+    public void ARemovedPageLosesItsPictureEvenWhenANewPageGetsItsId()
+    {
+        var cfg = Config(TwoPages);
+        var store = new PagePictures(Pictures);
+        Assert.Null(store.Save("music", Png));
+        Assert.Null(store.Save("home", Jpeg));
+        var before = cfg.Get().Pages.Select(p => p.Id).ToList();
+        // the settings page removed Music and added a new page titled Music (no id yet): the save gives it "music"
+        const string body = """{"pages":[{"id":"home","title":"Home","widgets":[]},{"id":"","title":"Music","widgets":[]}]}""";
+        Assert.Null(cfg.Save(body, cfg.Version, out _));
+        Assert.Contains("music", cfg.Get().Pages.Select(p => p.Id));
+        var sent = JsonSerializer.Deserialize<AgentConfig>(body, ConfigStore.ReadOpts)!.Pages.Select(p => p.Id);
+        store.SettingsSaved(before, sent, () => cfg.Get().Pages.Select(p => p.Id));
+        Assert.Null(store.Read("music")); // the new page starts without the old one's picture
+        Assert.NotNull(store.Read("home"));
+    }
+
+    [Fact]
+    public void ErrorsNameThePagePicture()
+    {
+        var store = new PagePictures(Pictures);
+        Assert.Null(store.Save("music", Png));
+        var file = Path.Combine(Pictures, "music.png");
+        using var held = new FileStream(file, FileMode.Open, FileAccess.Read, FileShare.None); // open elsewhere (Windows)
+        if (!OperatingSystem.IsWindows()) return; // other systems delete an open file
+        Assert.Equal("The page picture is in use and could not be removed. Try again in a moment.", store.Remove("music"));
     }
 
     [Fact]

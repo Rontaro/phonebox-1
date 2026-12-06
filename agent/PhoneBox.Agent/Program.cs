@@ -511,7 +511,13 @@ app.MapPut("/api/settings", async (HttpRequest req, ConfigStore cfg, ControlDeck
     }
     string? err;
     long savedVersion;
-    lock (IconCommit) err = cfg.Save(body, expected, out savedVersion);
+    lock (IconCommit)
+    {
+        var pagesBefore = cfg.Get().Pages.Select(p => p.Id).ToList();
+        err = cfg.Save(body, expected, out savedVersion);
+        // a removed page's picture goes with it, even when a new page in the same save is given its freed id
+        if (err is null) pagePictures.SettingsSaved(pagesBefore, proposed?.Pages?.Select(p => p.Id), () => cfg.Get().Pages.Select(p => p.Id));
+    }
     if (err == ConfigStore.Conflict) return Results.Json(new { error = err }, statusCode: StatusCodes.Status409Conflict);
     if (err is not null) return Results.BadRequest(new { error = err });
     deck.StopDisabledControls();
@@ -519,7 +525,6 @@ app.MapPut("/api/settings", async (HttpRequest req, ConfigStore cfg, ControlDeck
     cameras.SettingsSaved();
     deck.ReconcileRadios(waitForGate: true);
     icons.Cleanup(() => cfg.Get().Shortcuts.Select(s => s.Id)); // drop uploads for shortcuts that got deleted
-    lock (IconCommit) pagePictures.Cleanup(() => cfg.Get().Pages.Select(p => p.Id)); // and the pictures of removed pages
     ShortcutIcons.ClearHasIconCache();
     log.LogInformation("settings saved");
     return Results.Ok(new { version = savedVersion.ToString(CultureInfo.InvariantCulture) });

@@ -2205,7 +2205,7 @@ export function buildLayout() {
     // a page's photo background (Settings › Pages): a dimmed picture from the Photo frame's folder behind the
     // widgets; the layers crossfade like the Photo frame widget does
     } else if (p.photoBg?.enabled) {
-      const dim = Math.max(0, Math.min(90, +p.photoBg.dim ?? 45));
+      const dim = pageBgDim(p.photoBg);
       const bg = h('div', 'page-bg');
       const imgs = [h('img', 'page-bg-img'), h('img', 'page-bg-img')];
       for (const im of imgs) { im.alt = ''; im.decoding = 'async'; }
@@ -2331,6 +2331,8 @@ export function lightOf(sessions, pending = 0, now = agentClock()) {
 // the page itself, so the tick drives it directly instead of a widget emitter.
 const photoBg = new Map(); // page id -> { layer, front, inflight, nextAt, urls, alive }
 
+// A photo background's dim, 0-90 % (45 when unset or not a number), like the wallpaper's.
+function pageBgDim(pb) { return pb?.dim != null && Number.isFinite(+pb.dim) ? Math.max(0, Math.min(90, +pb.dim)) : 45; }
 // A photo background's blur, 0-20 px like the wallpaper's; anything else reads as none.
 function pageBgBlur(pb) { return Number.isFinite(+pb?.blur) ? Math.max(0, Math.min(20, +pb.blur)) : 0; }
 
@@ -2338,7 +2340,7 @@ function pageBgBlur(pb) { return Number.isFinite(+pb?.blur) ? Math.max(0, Math.m
 // unchanged picture comes from the cache; a load that fails (the phone's Wi-Fi not up yet) is tried again, later each
 // time, for as long as the page is on screen in this layout, like the wallpaper (#1266).
 function pagePicture(p) {
-  const dim = Math.max(0, Math.min(90, Number.isFinite(+p.photoBg.dim) ? +p.photoBg.dim : 45));
+  const dim = pageBgDim(p.photoBg);
   const bg = h('div', 'page-bg');
   bg.style.setProperty('--pb-blur', `${pageBgBlur(p.photoBg)}px`);
   const img = h('img', 'page-bg-img');

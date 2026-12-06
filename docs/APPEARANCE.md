@@ -108,7 +108,9 @@ and choose its **Picture**:
   a new one fading in every minute, only on the page being shown.
 - **A picture for this page**: one JPEG, PNG or WEBP picture (up to 4 MB, no SVG) for this page only, saved as soon as
   you choose it, like the wallpaper. The page must have been saved once first, so the agent knows it. Until a picture
-  is chosen the page keeps the wallpaper. Removing the page deletes its picture at the next save.
+  is chosen the page keeps the wallpaper. Turning the photo background off keeps the picture and its options for
+  when it is turned on again; removing the page deletes its picture when the settings are saved, also when a new page
+  saved at the same time gets the removed page's id.
 
 **Dim** (0–90 %, default 45) lays black over the picture and **Blur** (0–20 px, default 0) softens it, as for the
 wallpaper; both are saved with the other settings. On a page with its own picture, the picture covers the wallpaper.
