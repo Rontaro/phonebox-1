@@ -296,6 +296,21 @@ public sealed class PagePictureTests : IDisposable
     }
 
     [Fact]
+    public void AStaleMarkerThatCannotBeWrittenStillHidesTheOldPicture()
+    {
+        if (!OperatingSystem.IsWindows()) return; // other systems delete an open file
+        var store = new PagePictures(Pictures);
+        Assert.Null(store.Save("music", Png));
+        var file = Path.Combine(Pictures, "music.png");
+        // A directory where the marker goes makes writing it fail, as a read-only folder would.
+        Directory.CreateDirectory(Path.Combine(Pictures, "music.png.stale"));
+        using var held = new FileStream(file, FileMode.Open, FileAccess.Read, FileShare.None);
+        Assert.NotNull(store.Remove("music")); // the picture is held open, and so is its marker path
+        Assert.Null(store.Read("music"));      // the in-memory guard still hides it
+        Assert.Null(store.Revision("music"));
+    }
+
+    [Fact]
     public void ErrorsNameThePagePicture()
     {
         var store = new PagePictures(Pictures);

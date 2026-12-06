@@ -111,7 +111,8 @@ and choose its **Picture**:
   is chosen the page keeps the wallpaper. Turning the photo background off keeps the picture and its options for
   when it is turned on again; removing the page deletes its picture when the settings are saved, also when a new page
   saved at the same time gets the removed page's id. A picture that can't be deleted at once (a file held open by
-  another program on Windows) is no longer shown, and is deleted as soon as it can be.
+  another program on Windows) is no longer shown, and the deletion is retried the next time the picture is requested or
+  the settings are saved. If even a marker for it can't be written, it is still not shown for the rest of that run.
 
 **Dim** (0–90 %, default 45) lays black over the picture and **Blur** (0–20 px, default 0) softens it, as for the
 wallpaper; both are saved with the other settings. On a page with its own picture, the picture covers the wallpaper.

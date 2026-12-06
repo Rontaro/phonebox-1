@@ -18,11 +18,21 @@ public sealed class PagePictures(string? dir = null)
     private readonly Lock _gate = new();
     private readonly Dictionary<string, WallpaperStore> _stores = new(StringComparer.Ordinal);
     // A picture whose deletion failed (a file held open on Windows) gets a <name>.stale file next to it: never served
-    // again, also after a restart, and deleted when it can be.
+    // again, also after a restart, and deleted when it can be. If that marker itself cannot be written, the name stays
+    // blocked in memory for the rest of this run, so a page that takes the id meanwhile is not served the old picture.
+    private readonly HashSet<string> _stale = new(StringComparer.Ordinal);
     private string Marker(string name) => Path.Combine(_dir, name + ".stale");
-    private void MarkStale(string name) { try { Directory.CreateDirectory(_dir); File.WriteAllBytes(Marker(name), []); } catch { } }
-    private bool Stale(string name) => File.Exists(Marker(name));
-    private void Unmark(string name) { try { File.Delete(Marker(name)); } catch { } }
+    private void MarkStale(string name)
+    {
+        _stale.Add(name);
+        try { Directory.CreateDirectory(_dir); File.WriteAllBytes(Marker(name), []); } catch { }
+    }
+    private bool Stale(string name) => _stale.Contains(name) || File.Exists(Marker(name));
+    private void Unmark(string name)
+    {
+        _stale.Remove(name);
+        try { File.Delete(Marker(name)); } catch { }
+    }
 
     /// <summary>A page id as the settings make them (lower-case letters, digits and dashes): never a path.</summary>
     public static bool ValidId(string? id) =>

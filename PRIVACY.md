@@ -21,7 +21,9 @@ Last updated: 2026-11-26 (PhoneBox 0.9.30).
   while it is set, and the pictures of all the pages that use one when the panel builds its pages (also pages that are
   not on screen). They go to no online service or third party, and they are uploaded and removed only from the
   settings page on this computer. A page's picture is deleted when the page is removed; one that can't be deleted at
-  once (a file held open by another program) is no longer sent, and is deleted as soon as it can be.
+  once (a file held open by another program) is no longer sent, and the deletion is retried the next time that page's
+  picture is requested or the settings are saved. If even a marker for it can't be written, it is still not sent for the
+  rest of that run.
 - **Discord login**: if you use the Discord widget, `discord-token.json` next to `config.json` holds the access and
   refresh token Discord gave PhoneBox (on macOS and Linux readable only by your user).
 - **MQTT broker login**: the address, user name and password you enter in **Settings › General › MQTT** are stored in
