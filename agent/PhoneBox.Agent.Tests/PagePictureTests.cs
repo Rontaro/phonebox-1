@@ -50,6 +50,20 @@ public sealed class PagePictureTests : IDisposable
         Assert.Equal(12.5, bg.GetProperty("cropX").GetDouble());
     }
 
+    [Theory]
+    [InlineData("null")]
+    [InlineData("\"bad\"")]
+    [InlineData("{\"a\":[1]}")]
+    [InlineData("1e999")]
+    public void ACropThatIsNotANumberReadsAsTheDefaultAndTheRestStillLoads(string bad)
+    {
+        var crop = $"\"cropX\":{bad},\"cropY\":{bad},\"cropZoom\":{bad}";
+        var cfg = Config($"{{\"display\":{{\"wallpaper\":{{{crop},\"dim\":30}}}},\"pages\":[{{\"id\":\"a\",\"title\":\"A\",\"widgets\":[],\"photoBg\":{{\"enabled\":true,\"source\":\"image\",{crop},\"dim\":20}}}}]}}").Get();
+        var (w, p) = (cfg.Display.Wallpaper, cfg.Pages.Single(p => p.Id == "a").PhotoBg!);
+        Assert.Equal((50, 50, 100, 30), (w.CropX, w.CropY, w.CropZoom, w.Dim));
+        Assert.Equal((50, 50, 100, 20), (p.CropX, p.CropY, p.CropZoom, p.Dim));
+    }
+
     [Fact]
     public void ThePhotoBackgroundIsNormalized()
     {

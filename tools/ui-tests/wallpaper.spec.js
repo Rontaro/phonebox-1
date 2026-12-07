@@ -150,3 +150,32 @@ test('settings: clicking the wallpaper thumbnail opens the crop; Revert and anot
   await expect.poll(zoom).toBe(100);
   await expect.poll(thumb).toBe('scale(1)');
 });
+
+// The panel's picture reaches past the screen by twice the blur: the crop dialog must show the same part of it.
+test('settings: the crop dialog frames a blurred wallpaper like the panel does', async ({ page }) => {
+  await page.route('**/agent/api/wallpaper*', (route) => route.fulfill({ body: PNG, contentType: 'image/png' }));
+  const wallpaper = { dim: 45, blur: 20, cropX: 0, cropY: 50, cropZoom: 200 };
+  // where the picture's box is on the screen, in parts of the screen's size
+  const box = (img, frame) => img.evaluate((n, sel) => {
+    const b = n.getBoundingClientRect(), f = sel ? document.querySelector(sel).getBoundingClientRect() : { left: 0, top: 0, width: innerWidth, height: innerHeight };
+    return [(b.left - f.left) / f.width, (b.top - f.top) / f.height, b.width / f.width, b.height / f.height];
+  }, frame);
+  await page.setViewportSize({ width: 780, height: 360 });
+  await show(page, { wallpaperRev: '1', display: { wallpaper } });
+  const panel = await box(page.locator('#wallpaper'), null);
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await page.goto('/settings/#general');
+  await expect(page.locator('#save')).toBeVisible();
+  await page.evaluate((b64) => {
+    const bytes = Uint8Array.from(atob(b64), (c) => c.charCodeAt(0));
+    const original = window.fetch;
+    window.fetch = async (url, options) => String(url).startsWith('/api/wallpaper') ? new Response(new Blob([bytes], { type: 'image/png' })) : original(url, options);
+    previewPhones = []; // the frame stands for the 780 x 360 phone above
+    return refreshWallpaper();
+  }, PNG.toString('base64'));
+  await page.locator('#wallpaperCrop').click();
+  // the dialog opens with a short zoom animation
+  await page.locator('.modal-box').evaluate((n) => Promise.all(n.getAnimations().map((a) => a.finished)));
+  const dialog = await box(page.locator('#picCrop img'), '#picCrop');
+  panel.forEach((v, i) => expect(dialog[i]).toBeCloseTo(v, 2));
+});

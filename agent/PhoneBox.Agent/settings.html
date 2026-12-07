@@ -147,7 +147,7 @@ textarea { width: 100%; resize: vertical; }
 [hidden] { display: none !important; }
 .modal { position: fixed; inset: 0; z-index: 40; background: rgba(0,0,0,.45); display: flex; align-items: center; justify-content: center; padding: 24px; }
 .pic-crop { position: relative; overflow: hidden; background: #000; }
-.pic-crop img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; pointer-events: none; }
+.pic-crop img { position: absolute; left: 0; top: 0; max-width: none; width: 100%; height: 100%; object-fit: cover; pointer-events: none; }
 button.pic-crop { padding: 0; height: 54px; border-radius: 6px; border: 1px solid var(--line); cursor: pointer; flex: none; }
 button.pic-crop:hover { border-color: var(--accent); }
 #picCrop { margin: 12px auto; border-radius: 10px; cursor: grab; touch-action: none; user-select: none; }
@@ -2079,7 +2079,7 @@ function renderPageEditor() {
   const pbRange = h('input', { type: 'range', min: 0, max: 90, step: 5, value: pbDim, 'aria-label': t('s.js.photoBgDim'), style: { flex: '1', minWidth: '120px' }, oninput: (e) => { p.photoBg.dim = Number(e.target.value); pbOutput.textContent = e.target.value + '%'; changed(); } });
   const pbBlur = pb?.blur ?? 0;
   const pbBlurOutput = h('output', { style: { fontVariantNumeric: 'tabular-nums' } }, pbBlur + ' px');
-  const pbBlurRange = h('input', { type: 'range', min: 0, max: 20, step: 1, value: pbBlur, 'aria-label': t('s.js.photoBgBlur'), style: { flex: '1', minWidth: '120px' }, oninput: (e) => { p.photoBg.blur = Number(e.target.value); pbBlurOutput.textContent = e.target.value + ' px'; changed(); } });
+  const pbBlurRange = h('input', { type: 'range', min: 0, max: 20, step: 1, value: pbBlur, 'aria-label': t('s.js.photoBgBlur'), style: { flex: '1', minWidth: '120px' }, oninput: (e) => { p.photoBg.blur = Number(e.target.value); pbBlurOutput.textContent = e.target.value + ' px'; changed(); const thumb = $('pagePicCrop')?.firstChild; if (thumb) drawCrop(thumb, cropOf(p.photoBg), p.photoBg.blur, previewViewport(editorScreen())); } });
   $('peHead').replaceChildren(
     h('div', { class: 'card' },
       h('div', { class: 'row', style: { gap: '10px' } },
@@ -6222,7 +6222,7 @@ function drawWallpaperCrop() {
   if (!cfg || $('wallpaperCrop').hidden) return;
   const { width, height } = wallpaperScreen();
   $('wallpaperCrop').style.aspectRatio = `${width} / ${height}`;
-  drawCrop($('wallpaperPreview'), cropOf(cfg.display?.wallpaper));
+  drawCrop($('wallpaperPreview'), cropOf(cfg.display?.wallpaper), cfg.display?.wallpaper?.blur, { width, height });
 }
 
 // ---------------------------------------------------------------- a page's own picture (Settings › Pages)
@@ -6292,7 +6292,12 @@ function pagePictureRow(p) {
 // like the panel's .page-bg-img and #wallpaper.
 const CROP_DEFAULT = { cropX: 50, cropY: 50, cropZoom: 100 };
 const cropOf = (pb) => ({ cropX: pb?.cropX ?? 50, cropY: pb?.cropY ?? 50, cropZoom: pb?.cropZoom ?? 100 });
-function drawCrop(img, c) {
+// With a blur the panel's picture reaches past the screen by twice the blur on each side, which moves the crop a little:
+// the same here, in percent of the screen the frame stands for.
+function drawCrop(img, c, blur, { width, height }) {
+  const past = 2 * Math.min(20, Math.max(0, +blur || 0));
+  Object.assign(img.style, { left: `${-past / width * 100}%`, top: `${-past / height * 100}%`,
+    width: `${100 + 2 * past / width * 100}%`, height: `${100 + 2 * past / height * 100}%` });
   img.style.objectPosition = img.style.transformOrigin = `${c.cropX}% ${c.cropY}%`;
   img.style.transform = `scale(${c.cropZoom / 100})`;
 }
@@ -6310,7 +6315,7 @@ function setPageCrop(id, crop) {
 function cropThumb(p, url) {
   const { width, height } = previewViewport(editorScreen());
   const img = h('img', { src: url, alt: '' });
-  drawCrop(img, cropOf(p.photoBg));
+  drawCrop(img, cropOf(p.photoBg), p.photoBg?.blur, { width, height });
   return h('button', { class: 'pic-crop', type: 'button', id: 'pagePicCrop', title: t('s.js.photoBgCrop'), 'aria-label': t('s.js.photoBgCrop'),
     style: { aspectRatio: `${width} / ${height}` },
     onclick: () => openCrop(url, p.photoBg, previewViewport(editorScreen()), (c) => setPageCrop(p.id, c), 'pagePicCrop') }, img);
@@ -6320,15 +6325,15 @@ function openCrop(url, look, { width, height }, use, opener) {
   const c = cropOf(look);
   const img = h('img', { src: url, alt: '', draggable: 'false' });
   const clamp = (v, min, max) => Math.round(Math.min(max, Math.max(min, v)) * 10) / 10;
-  // the picture's size in the frame at a zoom, and how much of it is outside the frame
+  // the picture's size at a zoom, and how much of it is outside its box (the frame, plus what the blur adds around it)
   const sizes = (zoom) => {
-    const W = frame.clientWidth, H = frame.clientHeight;
+    const W = img.offsetWidth, H = img.offsetHeight;
     const k = Math.max(W / (img.naturalWidth || W), H / (img.naturalHeight || H)) * zoom / 100;
     const w = (img.naturalWidth || W) * k, hh = (img.naturalHeight || H) * k;
     return { W, H, w, h: hh, ox: w - W, oy: hh - H };
   };
-  const draw = () => { drawCrop(img, c); zoom.value = c.cropZoom; out.textContent = Math.round(c.cropZoom) + '%'; };
-  // under a pixel outside the frame there is nothing to move along that side
+  const draw = () => { drawCrop(img, c, look?.blur, { width, height }); zoom.value = c.cropZoom; out.textContent = Math.round(c.cropZoom) + '%'; };
+  // under a pixel outside the box there is nothing to move along that side
   const moveBy = (dx, dy, from = c) => {
     const s = sizes(c.cropZoom);
     if (s.ox > 1) c.cropX = clamp(from.cropX - dx / s.ox * 100, 0, 100);

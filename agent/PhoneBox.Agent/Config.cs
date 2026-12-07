@@ -322,8 +322,11 @@ public sealed class WallpaperConfig
     /// <summary>Blur in pixels (0–20); a little blur keeps a busy picture from competing with the widgets.</summary>
     public int Blur { get; set; }
     /// <summary>Which part of the picture is shown, and how far it is zoomed in, like <see cref="PhotoBgConfig.CropX"/>.</summary>
+    [JsonConverter(typeof(CropPlaceJsonConverter))]
     public double CropX { get; set; } = 50;
+    [JsonConverter(typeof(CropPlaceJsonConverter))]
     public double CropY { get; set; } = 50;
+    [JsonConverter(typeof(CropZoomJsonConverter))]
     public double CropZoom { get; set; } = 100;
 }
 
@@ -802,10 +805,13 @@ public sealed class PhotoBgConfig
     public string Source { get; set; } = PhotosSource;
     /// <summary>Which part of the page's own picture is shown: from its left (0) to its right edge (100), in percent of
     /// what doesn't fit on the page. The uploaded picture itself is never cut.</summary>
+    [JsonConverter(typeof(CropPlaceJsonConverter))]
     public double CropX { get; set; } = 50;
     /// <summary>The same from the picture's top (0) to its bottom edge (100).</summary>
+    [JsonConverter(typeof(CropPlaceJsonConverter))]
     public double CropY { get; set; } = 50;
     /// <summary>How far the page's own picture is zoomed in, 100–400 % (100: as large as it takes to fill the page).</summary>
+    [JsonConverter(typeof(CropZoomJsonConverter))]
     public double CropZoom { get; set; } = 100;
 }
 
@@ -2087,6 +2093,24 @@ internal sealed class Hour12JsonConverter : JsonConverter<string>
         else writer.WriteBooleanValue(false);
     }
 }
+
+/// <summary>A picture's crop: a hand-edited null, string or object reads as the default, so the rest of the file still
+/// loads; Normalize clamps the number.</summary>
+internal abstract class CropJsonConverter(double fallback) : JsonConverter<double>
+{
+    public override bool HandleNull => true;
+
+    public override double Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options)
+    {
+        if (reader.TokenType == JsonTokenType.Number && reader.TryGetDouble(out var d) && double.IsFinite(d)) return d;
+        reader.TrySkip(); // not Skip: see OptInBoolJsonConverter
+        return fallback;
+    }
+
+    public override void Write(Utf8JsonWriter writer, double value, JsonSerializerOptions options) => writer.WriteNumberValue(value);
+}
+internal sealed class CropPlaceJsonConverter() : CropJsonConverter(50);
+internal sealed class CropZoomJsonConverter() : CropJsonConverter(100);
 
 /// <summary>Only a JSON true enables the setting. A malformed value keeps the setting off.</summary>
 internal sealed class OptInBoolJsonConverter : JsonConverter<bool>
