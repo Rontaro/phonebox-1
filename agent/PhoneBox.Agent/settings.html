@@ -943,7 +943,7 @@ body.solo #general > h2, body.solo #general > .lead { display: none; }
         </div>
         <div class="field" style="max-width:640px"><label data-i18n="s.display.wallpaper">Wallpaper</label>
           <div class="row" style="align-items:center;gap:8px;flex-wrap:wrap">
-            <img id="wallpaperPreview" alt="" style="width:96px;height:54px;object-fit:cover;border-radius:6px;border:1px solid var(--line);display:none">
+            <button class="pic-crop" type="button" id="wallpaperCrop" data-i18n-title="s.js.photoBgCrop" title="Choose the crop" hidden><img id="wallpaperPreview" alt=""></button>
             <input type="file" id="wallpaperFile" accept=".jpg,.jpeg,.png,.webp,image/jpeg,image/png,image/webp" style="display:none">
             <button class="btn sm" type="button" id="wallpaperUpload" data-i18n="s.display.wallpaperUpload">Choose a picture…</button>
             <button class="btn sm" type="button" id="wallpaperRemove" data-i18n="s.k.remove" style="display:none">Remove</button>
@@ -1664,6 +1664,7 @@ function changed() {
   $('hdr').classList.toggle('is-dirty', dirty);
   $('json').value = JSON.stringify(cfg, null, 2);
   refreshIndexStatus();
+  drawWallpaperCrop();
   queuePreview();
 }
 
@@ -5671,6 +5672,7 @@ function bindLanguage() {
 }
 
 function bindForm() {
+  drawWallpaperCrop();
   renderAppearanceSettings();
   renderControlSettings();
   bindLanguage();
@@ -6183,12 +6185,13 @@ async function refreshWallpaper() {
     if (img.dataset.url) URL.revokeObjectURL(img.dataset.url);
     img.dataset.url = URL.createObjectURL(blob);
     img.src = img.dataset.url;
-    img.style.display = '';
+    $('wallpaperCrop').hidden = false;
+    drawWallpaperCrop();
     $('wallpaperRemove').style.display = '';
     wallpaperShown = 'settings-' + mine; // a new address for each picture, which the agent never caches
   } catch (_) {
     if (mine !== wallpaperRefresh) return;
-    img.style.display = 'none';
+    $('wallpaperCrop').hidden = true;
     $('wallpaperRemove').style.display = 'none';
     wallpaperShown = null;
   }
@@ -6205,9 +6208,21 @@ async function sendWallpaper(method, body, type) {
     // make the next upload or removal fail as a conflict
     if (j.version) cfgVersion = j.version;
     if (!res.ok) throw new Error(j.error || t('s.k.uploadFailed'));
+    if (method === 'POST') setCrop(cfg?.display?.wallpaper, { ...CROP_DEFAULT }); // as for a page's picture
     toast(t(method === 'DELETE' ? 's.display.wallpaperRemoved' : 's.display.wallpaperSaved'));
   } catch (err) { toast(err.message, true); }
   refreshWallpaper();
+}
+// the wallpaper is behind every page: its frame has the shape of the panel as the phone holds it (Orientation), not of
+// the layout being edited under Pages
+function wallpaperScreen() {
+  return previewViewport(cfg?.display?.orientation === 'portrait' ? EDITOR_SCREENS.upright : uprightOn() ? EDITOR_SCREENS.phone : editorScreen());
+}
+function drawWallpaperCrop() {
+  if (!cfg || $('wallpaperCrop').hidden) return;
+  const { width, height } = wallpaperScreen();
+  $('wallpaperCrop').style.aspectRatio = `${width} / ${height}`;
+  drawCrop($('wallpaperPreview'), cropOf(cfg.display?.wallpaper));
 }
 
 // ---------------------------------------------------------------- a page's own picture (Settings › Pages)
@@ -6272,20 +6287,23 @@ function pagePictureRow(p) {
       entry?.url ? h('button', { class: 'btn sm', type: 'button', onclick: () => sendPagePicture(p.id, 'DELETE') }, t('s.k.remove')) : null),
     h('p', { class: 'hint', style: { margin: '6px 0 0' } }, t('s.js.photoBgImageHint')));
 }
-// The picture's crop: which part of it fills the page, and how far it is zoomed in. Only these numbers are saved (with
-// the page); the picture stays whole, so the crop can be changed at any time. Drawn like the panel's .page-bg-img.
+// The crop of a page's picture or of the wallpaper: which part of it is shown, and how far it is zoomed in. Only these
+// numbers are saved, with the other settings; the picture stays whole, so the crop can be changed at any time. Drawn
+// like the panel's .page-bg-img and #wallpaper.
 const CROP_DEFAULT = { cropX: 50, cropY: 50, cropZoom: 100 };
 const cropOf = (pb) => ({ cropX: pb?.cropX ?? 50, cropY: pb?.cropY ?? 50, cropZoom: pb?.cropZoom ?? 100 });
 function drawCrop(img, c) {
   img.style.objectPosition = img.style.transformOrigin = `${c.cropX}% ${c.cropY}%`;
   img.style.transform = `scale(${c.cropZoom / 100})`;
 }
+function setCrop(look, crop) {
+  if (!look || JSON.stringify(cropOf(look)) === JSON.stringify(crop)) return;
+  Object.assign(look, crop);
+  changed(); // draws the wallpaper's thumbnail too
+}
 // the page is looked up by its id: saving or reverting meanwhile replaces the page objects
-function setCrop(id, crop) {
-  const pb = cfg.pages.find((x) => x.id === id)?.photoBg;
-  if (!pb || JSON.stringify(cropOf(pb)) === JSON.stringify(crop)) return;
-  Object.assign(pb, crop);
-  changed();
+function setPageCrop(id, crop) {
+  setCrop(cfg.pages.find((x) => x.id === id)?.photoBg, crop);
   const row = $('pagePicRow');
   if (row && curPage()?.id === id) row.replaceWith(pagePictureRow(curPage()));
 }
@@ -6294,11 +6312,12 @@ function cropThumb(p, url) {
   const img = h('img', { src: url, alt: '' });
   drawCrop(img, cropOf(p.photoBg));
   return h('button', { class: 'pic-crop', type: 'button', id: 'pagePicCrop', title: t('s.js.photoBgCrop'), 'aria-label': t('s.js.photoBgCrop'),
-    style: { aspectRatio: `${width} / ${height}` }, onclick: () => openCrop(p, url) }, img);
+    style: { aspectRatio: `${width} / ${height}` },
+    onclick: () => openCrop(url, p.photoBg, previewViewport(editorScreen()), (c) => setPageCrop(p.id, c), 'pagePicCrop') }, img);
 }
-function openCrop(p, url) {
-  const id = p.id, c = cropOf(p.photoBg);
-  const { width, height } = previewViewport(editorScreen());
+// look: where the crop is now; screen: the frame's shape; use: called with the crop chosen; opener: the thumbnail's id
+function openCrop(url, look, { width, height }, use, opener) {
+  const c = cropOf(look);
   const img = h('img', { src: url, alt: '', draggable: 'false' });
   const clamp = (v, min, max) => Math.round(Math.min(max, Math.max(min, v)) * 10) / 10;
   // the picture's size in the frame at a zoom, and how much of it is outside the frame
@@ -6345,9 +6364,9 @@ function openCrop(p, url) {
     frame,
     h('div', { class: 'row', style: { gap: '10px', alignItems: 'center' } }, h('label', {}, t('s.js.photoBgCropZoom')), zoom, out,
       h('button', { class: 'btn sm', type: 'button', id: 'picCropReset', onclick: () => { Object.assign(c, CROP_DEFAULT); draw(); } }, t('s.js.photoBgCropReset'))));
-  const apply = h('button', { class: 'btn primary', type: 'button', id: 'picCropApply', onclick: () => { setCrop(id, c); closeModal(); } }, t('s.js.photoBgCropApply'));
+  const apply = h('button', { class: 'btn primary', type: 'button', id: 'picCropApply', onclick: () => { use(c); closeModal(); } }, t('s.js.photoBgCropApply'));
   $('modalClose').before(apply);
-  onModalClose = () => { apply.remove(); $('pagePicCrop')?.focus(); };
+  onModalClose = () => { apply.remove(); $(opener)?.focus(); };
   draw();
   $('modal').hidden = false;
   frame.focus({ preventScroll: true });
@@ -6371,7 +6390,7 @@ async function sendPagePicture(id, method, body, type) {
       if (row && curPage()?.id === id) row.replaceWith(pagePictureRow(curPage()));
       queuePreview();
     }
-    if (method === 'POST') setCrop(id, { ...CROP_DEFAULT }); // another picture: the old one's crop means nothing on it
+    if (method === 'POST') setPageCrop(id, { ...CROP_DEFAULT }); // another picture: the old one's crop means nothing on it
     toast(t(method === 'DELETE' ? 's.js.photoBgImageRemoved' : 's.js.photoBgImageSaved'));
   } catch (err) { toast(err.message, true); }
   refreshPagePicture(id);
@@ -6383,6 +6402,7 @@ $('wallpaperFile').onchange = (e) => {
   e.target.value = '';
   if (f) sendWallpaper('POST', f, f.type);
 };
+$('wallpaperCrop').onclick = () => openCrop($('wallpaperPreview').src, cfg.display.wallpaper, wallpaperScreen(), (c) => setCrop(cfg.display.wallpaper, c), 'wallpaperCrop');
 $('wallpaperRemove').onclick = () => sendWallpaper('DELETE');
 refreshWallpaper();
 $('modalClose').onclick = closeModal;

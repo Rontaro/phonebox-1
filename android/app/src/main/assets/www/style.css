@@ -69,12 +69,15 @@ body::before {
 }
 
 /* the wallpaper (Settings › Display): behind the pages, darkened by --wp-dim and blurred by --wp-blur; a blurred
-   picture reaches past the screen's edges so the blur does not fade them out */
+   picture reaches past the screen's edges so the blur does not fade them out. --wp-crop and --wp-zoom are its crop; the
+   zoom would enlarge the blur too, so the blur is divided by it */
 #wallpaper {
   position: fixed;
   inset: calc(-2 * var(--wp-blur, 0px));
-  background: center / cover no-repeat;
-  filter: blur(var(--wp-blur, 0px));
+  background: var(--wp-crop, 50% 50%) / cover no-repeat;
+  transform: scale(var(--wp-zoom, 1));
+  transform-origin: var(--wp-crop, 50% 50%);
+  filter: blur(calc(var(--wp-blur, 0px) / var(--wp-zoom, 1)));
   pointer-events: none;
 }
 #wallpaper::after { content: ""; position: absolute; inset: 0; background: rgba(0, 0, 0, var(--wp-dim, .45)); }

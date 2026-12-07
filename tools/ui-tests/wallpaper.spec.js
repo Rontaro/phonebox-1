@@ -111,3 +111,42 @@ test('going back to the picture on screen drops a load still on its way', async 
   await page.evaluate(() => new Promise((r) => setTimeout(r, 100)));
   expect(await layer.evaluate((el) => el.style.backgroundImage)).toContain('v=1');
 });
+
+test('the crop places and zooms the wallpaper, and the zoom leaves the blur as it is', async ({ page }) => {
+  await page.route('**/agent/api/wallpaper*', (route) => route.fulfill({ body: PNG, contentType: 'image/png' }));
+  await show(page, { wallpaperRev: '1', display: { wallpaper: { blur: 6, cropX: 20, cropY: 500, cropZoom: 200 } } });
+  expect(await page.locator('#wallpaper').evaluate((n) => { const s = getComputedStyle(n); return [s.backgroundPosition, s.backgroundSize, s.transform, s.filter]; }))
+    .toEqual(['20% 100%', 'cover', 'matrix(2, 0, 0, 2, 0, 0)', 'blur(3px)']);
+});
+
+test('settings: clicking the wallpaper thumbnail opens the crop; Revert and another picture undo it', async ({ page }) => {
+  await page.goto('/settings/#general');
+  await expect(page.locator('#save')).toBeVisible();
+  await expect(page.locator('#wallpaperCrop')).toBeHidden(); // no wallpaper yet
+  await page.evaluate(() => {
+    const svg = '<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="400"><rect width="1200" height="400" fill="teal"/></svg>';
+    const original = window.fetch;
+    window.fetch = async (url, options) => String(url).startsWith('/api/wallpaper') ? new Response(new Blob([svg], { type: 'image/svg+xml' }))
+      : String(url) === '/api/settings/wallpaper' ? Response.json({}) : original(url, options);
+    return refreshWallpaper();
+  });
+  const zoomIn = async () => {
+    await page.locator('#wallpaperCrop').click();
+    await page.locator('#modalBody input[type="range"]').fill('200');
+    await page.locator('#picCrop').press('ArrowLeft');
+    await page.locator('#picCropApply').click();
+  };
+  const zoom = () => page.evaluate(() => cfg.display.wallpaper.cropZoom ?? 100);
+  const thumb = () => page.locator('#wallpaperPreview').evaluate((n) => n.style.transform);
+  await zoomIn();
+  expect(await zoom()).toBe(200);
+  expect(await page.evaluate(() => cfg.display.wallpaper.cropX)).toBeLessThan(50);
+  expect(await thumb()).toBe('scale(2)');
+  await page.locator('#revert').click();
+  expect(await zoom()).toBe(100);
+  expect(await thumb()).toBe('scale(1)');
+  await zoomIn();
+  await page.locator('#wallpaperFile').setInputFiles({ name: 'new.png', mimeType: 'image/png', buffer: PNG });
+  await expect.poll(zoom).toBe(100);
+  await expect.poll(thumb).toBe('scale(1)');
+});
