@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Settings: **Revert** also brings back a wallpaper or a page's own picture that was replaced or removed since the last
+  save. It used to put back only the other settings, so a page's old crop ended up on the new picture.
+
 ## 0.10.20 — 2026-12-08
 
 - **Microphone widget (#1408, #1423)**: added a mute-only layout to the Microphone widget.

@@ -1649,6 +1649,10 @@ const PRESETS = [
 
 let cfg = null;        // settings being edited
 let saved = '';        // last saved JSON (dirty check)
+// the pictures replaced or removed since the settings were last loaded: page id ('' for the wallpaper) -> the picture it
+// had, or null. They are saved at once, so Revert has to send them back.
+const picsBefore = new Map();
+let picBusy = Promise.resolve(); // picture changes run one at a time; Save and Revert wait for them
 const pagePics = new Map(); // page id -> { url, shown, refresh }: a page's own picture, for the preview and the thumbnail
 let cfgVersion = null; // version of the settings file this page loaded; a save over a newer one is refused
 let spotifyOpen = false; // the Spotify connection section stays open across the re-render a save does
@@ -1675,7 +1679,7 @@ function changed() {
   if (page) fitLandscapeFallbacks(page);
   const dirty = JSON.stringify(cfg) !== saved;
   $('save').disabled = !dirty;
-  $('revert').disabled = !dirty;
+  $('revert').disabled = !dirty && !picsBefore.size;
   $('hdr').classList.toggle('is-dirty', dirty);
   $('json').value = JSON.stringify(cfg, null, 2);
   refreshIndexStatus();
@@ -5929,6 +5933,7 @@ async function load({ keepView = false } = {}) {
   // baseline is taken after they ran: otherwise a freshly loaded page already counts as unsaved, and Revert can never
   // get back to a clean state
   saved = JSON.stringify(cfg);
+  picsBefore.clear();
   changed(); loadInfo(); loadPhones(); refreshSoundRevs();
   // the Appearance and Control Deck cards are drawn by their editors, so the index is rebuilt once they exist
   buildIndex({ keepView }); route({ keepView });
@@ -5954,6 +5959,7 @@ async function doSave() {
   if (badRow) { toast(t('s.mqtt.subBad'), true); badRow.reportValidity(); return false; }
   const badAction = $('mqttActions').querySelector('[aria-invalid="true"]');
   if (badAction) { toast(t('s.mqtt.actionBad'), true); badAction.reportValidity(); return false; }
+  await picBusy; // it moves the settings version
   const headers = { 'Content-Type': 'application/json' };
   if (cfgVersion) headers['X-Config-Version'] = cfgVersion;
   let r;
@@ -5971,7 +5977,7 @@ async function doSave() {
 }
 
 $('save').onclick = save;
-$('revert').onclick = () => { cfg = JSON.parse(saved); forgetDeckPics(); renderPages(); renderDeck(); renderRules(); renderCalendars(); renderFeeds(); renderCameras(); renderConsole(); renderNetAdapters(); renderPhones(); renderCharge(); bindForm(); changed(); };
+$('revert').onclick = async () => { await picBusy; cfg = JSON.parse(saved); forgetDeckPics(); renderPages(); renderDeck(); renderRules(); renderCalendars(); renderFeeds(); renderCameras(); renderConsole(); renderNetAdapters(); renderPhones(); renderCharge(); bindForm(); changed(); queuePicture(restorePictures); };
 // With two or more phones connected, the arrow next to Open on phone lists them (#1320). The ticks last until the page
 // is reloaded and are never saved: nothing ticked opens on every phone, as before.
 let openPhoneIds = new Set();
@@ -6230,6 +6236,33 @@ $('workBuddyAlwaysClear').onclick = () => forgetWorkBuddyAlways(null);
 // Uploaded and removed on its own, like a shortcut icon: the agent bumps the settings version, which tells the phones.
 // Each refresh is numbered: an older one that answers late (the first load racing an upload) must not undo a newer one.
 let wallpaperRefresh = 0, wallpaperShown = null;
+const queuePicture = (job) => (picBusy = picBusy.then(job).catch((err) => toast(err.message, true)));
+// the picture the agent has now, read before it is replaced or removed; when it can't be read nothing is changed
+async function pictureNow(id) {
+  const res = await fetch('/api/wallpaper?' + (id ? 'page=' + encodeURIComponent(id) + '&' : '') + 'v=' + Date.now(), { cache: 'no-store' });
+  if (res.ok) return res.blob();
+  if (res.status === 404) return null;
+  throw new Error(t('s.k.uploadFailed'));
+}
+function pictureChanged(id, before) {
+  if (!picsBefore.has(id)) picsBefore.set(id, before);
+  changed(); // Revert can be pressed now
+}
+// Revert: each picture goes back to what it was. One that fails is kept, so Revert can be pressed again.
+async function restorePictures() {
+  for (const [id, before] of [...picsBefore]) {
+    const headers = cfgVersion ? { 'X-Config-Version': cfgVersion } : {};
+    try {
+      const res = await fetch('/api/settings/wallpaper' + (id ? '?page=' + encodeURIComponent(id) : ''), { method: before ? 'POST' : 'DELETE', headers, body: before });
+      const j = await res.json().catch(() => ({}));
+      if (j.version) cfgVersion = j.version;
+      if (!res.ok) throw new Error(j.error || t('s.k.uploadFailed'));
+      picsBefore.delete(id);
+    } catch (err) { toast(err.message, true); }
+    await (id ? refreshPagePicture(id) : refreshWallpaper());
+  }
+  changed();
+}
 async function refreshWallpaper() {
   const img = $('wallpaperPreview');
   const mine = ++wallpaperRefresh;
@@ -6258,8 +6291,10 @@ async function sendWallpaper(method, body, type) {
   if (type) headers['Content-Type'] = type;
   if (cfgVersion) headers['X-Config-Version'] = cfgVersion;
   try {
+    const before = await pictureNow('');
     const res = await fetch('/api/settings/wallpaper', { method, headers, body });
     const j = await res.json().catch(() => ({}));
+    if (res.ok || j.version) pictureChanged('', before); // a version: it failed, but the picture may have changed
     // first: a removal that failed still moved the settings version (409 with the new one), and an old one here would
     // make the next upload or removal fail as a conflict
     if (j.version) cfgVersion = j.version;
@@ -6321,14 +6356,14 @@ function pagePictureRow(p) {
   const file = h('input', { type: 'file', accept: '.jpg,.jpeg,.png,.webp,image/jpeg,image/png,image/webp', style: { display: 'none' }, onchange: (e) => {
     const f = e.target.files[0];
     e.target.value = '';
-    if (f) sendPagePicture(p.id, 'POST', f, f.type);
+    if (f) queuePicture(() => sendPagePicture(p.id, 'POST', f, f.type));
   } });
   return h('div', { id: 'pagePicRow' },
     h('div', { class: 'row', style: { gap: '10px', alignItems: 'center', marginTop: '10px' } },
       entry?.url ? cropThumb(p, entry.url) : null,
       file,
       h('button', { class: 'btn sm', type: 'button', onclick: () => file.click() }, t('s.display.wallpaperUpload')),
-      entry?.url ? h('button', { class: 'btn sm', type: 'button', onclick: () => sendPagePicture(p.id, 'DELETE') }, t('s.k.remove')) : null),
+      entry?.url ? h('button', { class: 'btn sm', type: 'button', onclick: () => queuePicture(() => sendPagePicture(p.id, 'DELETE')) }, t('s.k.remove')) : null),
     h('p', { class: 'hint', style: { margin: '6px 0 0' } }, t('s.js.photoBgImageHint')));
 }
 // The picture's crop: which part of it fills the page, and how far it is zoomed in. Only these numbers are saved (with
@@ -6416,8 +6451,10 @@ async function sendPagePicture(id, method, body, type) {
   if (type) headers['Content-Type'] = type;
   if (cfgVersion) headers['X-Config-Version'] = cfgVersion;
   try {
+    const before = await pictureNow(id);
     const res = await fetch('/api/settings/wallpaper?page=' + encodeURIComponent(id), { method, headers, body });
     const j = await res.json().catch(() => ({}));
+    if (res.ok || j.version) pictureChanged(id, before);
     if (j.version) cfgVersion = j.version; // first, as for the wallpaper: a failed removal can still move the version
     if (!res.ok) throw new Error(j.error || t('s.k.uploadFailed'));
     const entry = pagePics.get(id);
@@ -6440,9 +6477,9 @@ $('wallpaperUpload').onclick = () => $('wallpaperFile').click();
 $('wallpaperFile').onchange = (e) => {
   const f = e.target.files[0];
   e.target.value = '';
-  if (f) sendWallpaper('POST', f, f.type);
+  if (f) queuePicture(() => sendWallpaper('POST', f, f.type));
 };
-$('wallpaperRemove').onclick = () => sendWallpaper('DELETE');
+$('wallpaperRemove').onclick = () => queuePicture(() => sendWallpaper('DELETE'));
 refreshWallpaper();
 $('modalClose').onclick = closeModal;
 $('lanPair').onclick = pairOverWifi;
