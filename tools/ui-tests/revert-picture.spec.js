@@ -147,3 +147,25 @@ test('Revert pressed while a save reads the settings again leaves the saved pict
   expect(await zoom(page)).toBe(100);
   await expect(page.locator('#revert')).toBeDisabled();
 });
+
+test('Set up of the phone mic reads the settings again, and Revert still brings the old wallpaper back', async ({ page }) => {
+  await open(page, '#general', { '': 'old' });
+  await page.locator('#wallpaperFile').setInputFiles(file('new'));
+  await expect(page.locator('#revert')).toBeEnabled();
+  const reads = await page.evaluate(async () => {
+    const before = window.fetch, setup = document.getElementById('phoneMicSetup');
+    let reads = 0;
+    window.fetch = async (url, options) => {
+      if (String(url) === setup.dataset.setup) return Response.json({ ok: true, message: 'Ready' });
+      if (String(url) === '/api/settings' && !options?.method) reads++;
+      return before(url, options);
+    };
+    await setup.onclick();
+    return reads;
+  });
+  expect(reads).toBe(1);
+  await expect(page.locator('#revert')).toBeEnabled();
+  await page.locator('#revert').click();
+  await expect.poll(() => stored(page, '')).toBe('old');
+  await expect(page.locator('#revert')).toBeDisabled();
+});

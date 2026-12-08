@@ -1649,7 +1649,7 @@ const PRESETS = [
 
 let cfg = null;        // settings being edited
 let saved = '';        // last saved JSON (dirty check)
-// the pictures replaced or removed since the settings were last loaded: page id ('' for the wallpaper) -> the picture it
+// the pictures replaced or removed since the last save (or since the page was opened): page id ('' for the wallpaper) -> the picture it
 // had, or null. They are saved at once, so Revert has to send them back.
 const picsBefore = new Map();
 let picBusy = Promise.resolve(); // picture changes, Save and Revert run one at a time
@@ -4009,7 +4009,9 @@ for (const id of ['phoneMicSetup']) {
       const r = await (await fetch(b.dataset.setup, { method: 'POST' })).json();
       out.textContent = r.message;
       // reloaded only when nothing was changed while Set up ran: those edits stay, and saving them reports the conflict
-      if (r.ok && JSON.stringify(cfg) === saved) { await load({ keepView: true }); $(id + 'State').textContent = r.message; }
+      if (r.ok) await queuePicture(async () => {
+        if (JSON.stringify(cfg) === saved) { await load({ keepView: true }); $(id + 'State').textContent = r.message; }
+      });
     } catch (_) { out.textContent = t('s.phoneMic.setupFailed'); }
     b.disabled = false;
   };
@@ -5933,7 +5935,6 @@ async function load({ keepView = false } = {}) {
   // baseline is taken after they ran: otherwise a freshly loaded page already counts as unsaved, and Revert can never
   // get back to a clean state
   saved = JSON.stringify(cfg);
-  picsBefore.clear();
   changed(); loadInfo(); loadPhones(); refreshSoundRevs();
   // the Appearance and Control Deck cards are drawn by their editors, so the index is rebuilt once they exist
   buildIndex({ keepView }); route({ keepView });
@@ -5972,6 +5973,7 @@ async function doSave() {
   }
   const j = await r.json().catch(() => ({}));
   if (!r.ok) { toast(j.error || t('s.couldNotSave'), true); return false; }
+  picsBefore.clear(); // only a save keeps the new pictures: Phone mic's Set up reads the settings again too
   await load({ keepView: true }); // the settings were just read again: the same field stays under the pointer
   toast(t('s.savedToast'));
   return true;
