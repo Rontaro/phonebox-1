@@ -912,6 +912,18 @@ body.solo #general > h2, body.solo #general > .lead { display: none; }
         <button class="btn sm" id="websitesAdd" data-i18n="s.websites.add">＋ Add a site</button>
       </div>
 
+      <div class="card" data-status="computerTime.enabled" data-area="data" id="computerTimeCard">
+        <h3 data-i18n="s.computerTime.title">Computer time</h3>
+        <div class="row" style="margin-bottom:8px"><label class="switch"><input type="checkbox" data-bind="computerTime.enabled" aria-labelledby="computerTimeEnabledLabel"><span></span></label> <span id="computerTimeEnabledLabel" data-i18n="s.computerTime.enable">Record how long each app is in front (for the Computer time widget)</span></div>
+        <p class="hint" style="margin:0 0 12px" data-i18n="s.computerTime.hint">Only app names and the time per day are kept, on this computer, for 30 days: no window titles, addresses or documents. Time counts while the computer is in use, not while it is idle, locked or asleep. The phone gets only the totals and the top apps its widget shows. Turning this off stops the recording; Clear deletes what was recorded.</p>
+        <div class="field" style="max-width:420px"><label for="computerTimeIdle" data-i18n="s.computerTime.idle">Stop counting after (minutes without the keyboard or the mouse)</label><input id="computerTimeIdle" type="number" min="1" max="60" data-bind="computerTime.idleMin" data-type="int"></div>
+        <div class="field"><label for="computerTimeIgnore" data-i18n="s.computerTime.ignore">Apps to ignore, one per line</label>
+          <textarea id="computerTimeIgnore" data-bind="computerTime.ignore" data-type="lines" rows="3" spellcheck="false" placeholder="chrome&#10;Visual Studio Code"></textarea></div>
+        <p class="hint" style="margin:0 0 8px" data-i18n="s.computerTime.ignoreHint">An ignored app is not recorded at all, and what was recorded of it is deleted when you save. Click a recorded app to ignore it:</p>
+        <div class="row" id="computerTimeApps" style="flex-wrap:wrap;gap:6px;margin-bottom:12px"></div>
+        <button class="btn sm" id="computerTimeClear" data-i18n="s.computerTime.clear">Clear recorded times</button>
+      </div>
+
       <div class="card" data-status="obs.enabled" data-area="connections">
         <h3 data-i18n="s.obs.title">OBS Studio</h3>
         <div class="row" style="margin-bottom:8px"><label class="switch"><input type="checkbox" data-bind="obs.enabled"><span></span></label> <span data-i18n-html="s.obs.enable">Connect to OBS (for the <b>OBS</b> widget, the On air widget and rules)</span></div>
@@ -1405,6 +1417,7 @@ body.solo #general > h2, body.solo #general > .lead { display: none; }
 <script src="../panel/locale-zz-octoprint.js"></script>
 <script src="../panel/locale-zz-websites.js"></script>
 <script src="../panel/locale-zz-trello.js"></script>
+<script src="../panel/locale-zz-computertime.js"></script>
 <script src="../panel/locale-zz-pagepicture.js"></script>
 <script src="../panel/locale-zz-changelog.js"></script>
 <script src="../panel/locale-zz-ghstars.js"></script>
@@ -3932,6 +3945,42 @@ async function renderWebsitesState() {
   } catch (_) {}
 }
 setInterval(renderWebsitesState, 3000);
+
+// Computer time: the recorded apps, longest first; a click adds one to the ignore list (recorded apps go when it is saved)
+let computerTimeApps = [], computerTimeShown = '';
+function renderComputerTimeApps() {
+  const ignored = new Set((cfg?.computerTime?.ignore || []).map((x) => x.toLowerCase()));
+  const apps = computerTimeApps.filter((a) => !ignored.has(a.name.toLowerCase()));
+  const time = (sec) => { const m = Math.floor(sec / 60); return m < 60 ? t('time.min', { m }) : t('time.hMin', { h: Math.floor(m / 60), m: m % 60 }); };
+  const key = JSON.stringify([apps.map((a) => [a.name, time(a.sec)]), t('s.computerTime.none')]);
+  $('computerTimeClear').disabled = !computerTimeApps.length;
+  if (key === computerTimeShown) return; // a list that did not change keeps its focus
+  computerTimeShown = key;
+  $('computerTimeApps').replaceChildren(...(apps.length ? apps.map((a) => h('button', { class: 'btn sm', title: t('s.computerTime.ignoreApp', { app: a.name }), 'aria-label': t('s.computerTime.ignoreApp', { app: a.name }),
+    onclick: () => {
+      cfg.computerTime.ignore.push(a.name);
+      $('computerTimeIgnore').value = cfg.computerTime.ignore.join('\n');
+      renderComputerTimeApps();
+      changed();
+    } }, `${a.name} · ${time(a.sec)}`)) : [h('span', { class: 'hint' }, t('s.computerTime.none'))]));
+}
+async function loadComputerTimeApps() {
+  if (document.hidden || !cfg || !$('computerTimeCard').offsetParent) return; // only while the card is on screen
+  try {
+    const r = await fetch('/api/computer-time/apps', { cache: 'no-store' });
+    if (r.ok) { computerTimeApps = (await r.json()).apps || []; renderComputerTimeApps(); }
+  } catch (_) { /* the agent restarts: the next look answers */ }
+}
+setInterval(loadComputerTimeApps, 3000);
+$('computerTimeClear').onclick = async () => {
+  if (!confirm(t('s.computerTime.clearConfirm'))) return;
+  try {
+    const r = await fetch('/api/computer-time/clear', { method: 'POST' });
+    if (!r.ok) throw new Error((await r.json().catch(() => ({}))).error || 'HTTP ' + r.status);
+    toast(t('s.computerTime.cleared'));
+  } catch (e) { toast(e.message, true); }
+  loadComputerTimeApps();
+};
 // Bambu Lab printers: one row per printer. The access code is write-only like the MQTT password ("accessCodeSet" instead);
 // Test with no pin only reads the printer's certificate and fills in its fingerprint, which the agent needs to connect;
 // the access code goes on the next Test, to that certificate only
@@ -5748,7 +5797,7 @@ function bindForm() {
     if (p === 'display.language') return;
     const v = getPath(cfg, p);
     if (el.type === 'checkbox') el.checked = !!v;
-    else if (type === 'device-serials' || type === 'stock-symbols') el.value = (Array.isArray(v) ? v : []).join('\n');
+    else if (type === 'device-serials' || type === 'stock-symbols' || type === 'lines') el.value = (Array.isArray(v) ? v : []).join('\n');
     else if (type === 'hour12') el.value = v === true || v === 'true' ? 'true' : v === 'auto' ? 'auto' : 'false';
     else el.value = v ?? (p === 'display.widgetFill' ? 100 : '');
     if (p === 'display.widgetFill') $('widgetFillValue').textContent = el.value + '%';
@@ -5757,7 +5806,7 @@ function bindForm() {
       if (type === 'num') val = parseFloat(val);
       if (type === 'int') val = parseInt(val || '0', 10);
       if (p === 'libreHardwareMonitorPort') val = el.valueAsNumber;
-      if (type === 'device-serials') val = [...new Set(val.split('\n').map(s => s.trim()).filter(Boolean))];
+      if (type === 'device-serials' || type === 'lines') val = [...new Set(val.split('\n').map(s => s.trim()).filter(Boolean))];
       if (type === 'stock-symbols') val = [...new Set(val.toLowerCase().split(/[\n,;]+/).map(s => s.trim()).filter(Boolean))];
       if (type === 'hour12') val = val === 'true' ? true : val === 'auto' ? 'auto' : false;
       if (p === 'adbPath' && val === '') val = null;
@@ -5766,6 +5815,7 @@ function bindForm() {
       if (p === 'libreHardwareMonitorPort') renderLhmSetup();
       $('nbv').textContent = Math.round(cfg.night.brightness * 100) + '%';
       if (p === 'charge.method') renderCharge();
+      if (p === 'computerTime.ignore') renderComputerTimeApps();
       if (p === 'lan.enabled') renderLanStatus();
       if (p === 'bridge.notifications') renderBridge();
       if (p === 'claude.answerQuestions') renderClaudeAnswers();
@@ -5781,6 +5831,7 @@ function bindForm() {
   renderBambu();
   renderOctoPrint();
   renderWebsites();
+  renderComputerTimeApps();
   renderSlack();
   renderTrello();
   renderOllamaKey();
@@ -5867,6 +5918,7 @@ async function loadInfo() {
     $('cameraScreen').hidden = osName !== 'windows'; // ffmpeg's gdigrab: Windows only
     if ($('phoneMicCard')) { $('phoneMicCard').hidden = osName !== 'windows'; if (osName === 'windows') renderPhoneMicState(); }
     $('deviceBatteriesCard').hidden = osName !== 'windows'; // the Corsair reader is Windows only
+    $('computerTimeCard').hidden = osName !== 'windows'; // recording is Windows only for now
     $('followComputerLockOption').style.display = osName === 'macos' ? '' : 'none';
     $('bridgeCard').style.display = osName === 'macos' ? '' : 'none';
     refreshIndexStatus(); // the index offers only the settings this system has, so it follows those three lines
@@ -5957,6 +6009,7 @@ function fillDefaults() {
   cfg.bambu ??= { enabled: false, printers: [] };
   cfg.octoPrint ??= { enabled: false, printers: [] };
   cfg.websites ??= { enabled: false, everySec: 60, sites: [] };
+  cfg.computerTime = { enabled: false, idleMin: 5, ignore: [], ...cfg.computerTime };
   cfg.stocks ??= [];
   cfg.workBuddy = { sessions: false, phoneApprovals: false, onlyWhenAway: false, timeoutSec: 90, alwaysAllow: false, alwaysCountdownSec: 10, showProgress: false, shareSessionTitles: false, progressDetail: 'off', showUsage: false, ...cfg.workBuddy };
   // Pi and Gentle Shell ask through the same hook; the switches are what tells the two prompts apart

@@ -277,6 +277,18 @@ Last updated: 2026-11-26 (PhoneBox 0.9.30).
   on the computer's clipboard, and also pastes it into the window in front (Ctrl+V) only when that widget's own
   **paste** option is on, also off by default. Turning the option off, or removing or disabling the widget or its page,
   stops recording and clears the list; **Clear** on the widget clears it at once.
+- **Computer time** (Windows only, off by default; **Settings › General › Computer time**): while it is on, the agent
+  looks every 5 seconds at which program's window is in front and adds up the time, unless the computer is idle,
+  locked or was asleep. It keeps each program's process name, its display name and its seconds per day in
+  `computer-time.json` next to `config.json`, on this computer only. It never reads or keeps window titles, addresses
+  or documents, keeps no file paths, and writes none of this to the log. Only the last 30 days are kept; older ones
+  are deleted while the agent runs, also with recording off. An app on the **ignore** list is not recorded, and what
+  was recorded of it is deleted within seconds of saving the list. A phone whose own pages show a **Computer time**
+  widget gets, over the same USB / paired Wi-Fi link as other panel data, today's and the last 7 days' totals, the
+  total of each of those days (unless the chart is off) and the display names and times of that widget's top apps (5
+  by default, at most 12); a panel other people in the room may see shows them too. The phone cannot turn the
+  recording on. Turning it off stops the recording and the phone gets nothing more; **Clear recorded times** in
+  Settings deletes the file.
 - **The phone's own music in Now playing** (Android, off by default; **Phone bridge › Show the phone's music in Now
   playing**): while it is on, the app reads the title, artist, album, position and cover picture of the song another app
   is playing on the phone (Android's media sessions, which needs Notification access to PhoneBox) and shows it in the

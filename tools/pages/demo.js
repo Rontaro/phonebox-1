@@ -556,6 +556,7 @@
       .map(([x, i]) => [`${p.id}/${w.id}:${x.id || `card-${i}`}`, x]) : [])]))
     .find(([k, w]) => w.type === type && k === key)?.[1];
   const consoleWidget = (c, key) => panelWidget(c, key, 'app-console');
+  let computerTimeCleared = false;
   const DEMO_CONSOLE = { id: 'photoshop', label: 'Photoshop', keys: ['Brush', 'Eraser', 'Undo', 'Redo', 'Zoom in', 'Zoom out', 'Fit', 'Save'],
     dial: { left: true, right: true, press: true } };
   const json = (o, status = 200, headers = {}) => new Response(JSON.stringify(o), { status, headers: { 'Content-Type': 'application/json; charset=utf-8', ...headers } });
@@ -1094,6 +1095,29 @@
         used.add(id);
         return c.enabled === true ? { id, name, ...made[i % 3], checked: now() - 20000 } : { id, name, state: 'off', code: null, ms: null, errorKind: null, checked: null };
       }) });
+    }
+    // Computer time: made-up minutes per app for each of the last 7 days (today last), summed as ComputerTime.Sum does. A
+    // layout saved without the section (the UI tests) is on; an ignored app's time is gone, and Clear deletes the rest
+    if (path.startsWith('/api/computer-time')) {
+      const c = await config(), s = c.computerTime || { enabled: true };
+      if (path === '/api/computer-time/clear' && method === 'POST') { computerTimeCleared = true; return json({ ok: true }); }
+      const ignored = (s.ignore || []).map((x) => String(x).toLowerCase());
+      const minutes = computerTimeCleared ? [] : [['Visual Studio Code', 'Code', [190, 221, 64, 0, 205, 178, 126]], ['Google Chrome', 'chrome', [75, 88, 102, 46, 61, 93, 58]],
+        ['Slack', 'slack', [34, 41, 0, 0, 38, 29, 17]], ['Spotify', 'Spotify', [12, 9, 25, 31, 8, 14, 11]], ['Hades II', 'Hades2', [0, 0, 96, 142, 0, 45, 0]],
+        ['Figma', 'Figma', [22, 0, 0, 0, 47, 18, 9]], ['Windows Explorer', 'explorer', [6, 8, 3, 2, 5, 7, 4]]]
+        .filter(([name, process]) => !ignored.includes(name.toLowerCase()) && !ignored.includes(process.toLowerCase()));
+      const sum = (from, count) => {
+        const apps = minutes.map(([name, , days]) => ({ name, sec: 60 * days.slice(from).reduce((a, b) => a + b, 0) })).filter((a) => a.sec > 0).sort((a, b) => b.sec - a.sec);
+        return { sec: apps.reduce((a, b) => a + b.sec, 0), apps: apps.slice(0, count) };
+      };
+      if (path === '/api/computer-time/apps') return json({ apps: sum(0, Infinity).apps });
+      const w = panelWidget(c, q.get('widget'), 'computer-time');
+      if (!w) return json({ error: "this Computer time widget isn't on an enabled page of this phone" }, 404);
+      if (s.enabled !== true) return json({ supported: true, enabled: false });
+      const count = Math.min(12, Math.max(1, Number.isFinite(w.options?.count) ? Math.trunc(w.options.count) : 5));
+      const date = (ago) => { const d = new Date(); d.setDate(d.getDate() - ago); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
+      return json({ supported: true, enabled: true, today: sum(6, count), week: sum(0, count), days: w.options?.chart === false ? null
+        : [0, 1, 2, 3, 4, 5, 6].map((i) => ({ date: date(6 - i), sec: 60 * minutes.reduce((a, [, , days]) => a + days[i], 0) })) });
     }
     // Settings › OctoPrint printers › Test: OctoPrint's answer as a server with a connected printer would give it
     if (path === '/api/octoprint/test' && method === 'POST') return json({ ok: true, errorKind: null, version: '1.10.3', state: 'Operational' });
