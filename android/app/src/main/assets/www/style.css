@@ -69,12 +69,15 @@ body::before {
 }
 
 /* the wallpaper (Settings › Display): behind the pages, darkened by --wp-dim and blurred by --wp-blur; a blurred
-   picture reaches past the screen's edges so the blur does not fade them out */
+   picture reaches past the screen's edges so the blur does not fade them out. --wp-crop and --wp-zoom are its crop; the
+   zoom would enlarge the blur too, so the blur is divided by it */
 #wallpaper {
   position: fixed;
   inset: calc(-2 * var(--wp-blur, 0px));
-  background: center / cover no-repeat;
-  filter: blur(var(--wp-blur, 0px));
+  background: var(--wp-crop, 50% 50%) / cover no-repeat;
+  transform: scale(var(--wp-zoom, 1));
+  transform-origin: var(--wp-crop, 50% 50%);
+  filter: blur(calc(var(--wp-blur, 0px) / var(--wp-zoom, 1)));
   pointer-events: none;
 }
 #wallpaper::after { content: ""; position: absolute; inset: 0; background: rgba(0, 0, 0, var(--wp-dim, .45)); }
@@ -1951,6 +1954,24 @@ html.beat-4 .w-onair.on .oa-sign { box-shadow: 0 0 34px rgba(239, 68, 68, .9); }
 /* a short tile: just the names and counts */
 @container (max-height: 90px) { .w-github-stars .gs-changes { display: none; } .w-github-stars .gs-list { gap: 2px; } }
 body[data-theme="white"] .gs-star { color: #8a5a00; }
+/* Task board: Trello cards, soonest due first; overdue in red, today in the accent colour */
+.w-trello { padding: 9px 12px; display: flex; flex-direction: column; gap: 4px; }
+.tb-body { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+.tb-list { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 6px; overflow-y: auto; touch-action: pan-x pan-y; scrollbar-width: none; }
+.tb-list::-webkit-scrollbar { display: none; }
+.tb-row { flex: none; display: flex; align-items: center; gap: 8px; min-width: 0; font: inherit; font-size: 13px; color: inherit; text-align: start; background: none; border: 0; padding: 0; }
+button.tb-row { cursor: pointer; }
+.tb-labels { flex: none; display: flex; flex-direction: column; gap: 2px; width: 4px; align-self: stretch; justify-content: center; }
+.tb-label { width: 4px; min-height: 6px; flex: 1; max-height: 14px; border-radius: 2px; background: var(--dim); }
+.tb-main { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.tb-name, .tb-where { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tb-where { font-size: 11px; color: var(--muted); }
+.tb-due { flex: none; font-size: 11px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.tb-overdue .tb-due { color: var(--err); font-weight: 600; }
+.tb-today .tb-due { color: var(--accent); font-weight: 600; }
+.tb-done .tb-name { text-decoration: line-through; color: var(--muted); }
+.w-trello.tb-alert .w-sub { color: var(--err); font-weight: 600; }
+@container (max-height: 110px) { .w-trello .tb-where { display: none; } .w-trello .tb-list { gap: 3px; } }
 /* Website status: one row per site, a coloured dot, the name and the code or the response time */
 .w-websites { padding: 9px 12px; display: flex; flex-direction: column; gap: 4px; }
 .ws-body { flex: 1; min-height: 0; display: flex; flex-direction: column; }

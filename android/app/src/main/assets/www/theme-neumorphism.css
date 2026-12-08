@@ -310,7 +310,7 @@ html[data-theme="neumorphism"] .dk-row.open { background: transparent; box-shado
 /* ---------- Display › Disable shadows ----------
    That switch removes every shadow with !important, and here a card is the colour of the page, so without its light
    it would vanish. A hairline takes the place of the relief; it is not drawn while shadows are on. */
-html[data-theme="neumorphism"] body.no-shadows .card:not([data-widget-surface="glass"]):not([data-widget-surface="borderless"]):not(.w-shortcuts):not(.w-processes):not(.w-quotas),
+html[data-theme="neumorphism"] body.no-shadows .card:not([data-widget-surface="glass"]):not([data-widget-surface="borderless"]):not(.w-shortcuts):not(.w-processes):not(.w-quotas):not(.bare-html),
 html[data-theme="neumorphism"] body.no-shadows .key,
 html[data-theme="neumorphism"] body.no-shadows .q-card,
 html[data-theme="neumorphism"] body.no-shadows .proc,

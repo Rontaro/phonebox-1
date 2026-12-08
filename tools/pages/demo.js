@@ -1067,6 +1067,20 @@
     }
     // Website status: the agent's last check of each site (made up; never an address). The third one is down
     if (path === '/api/websites/test' && method === 'POST') return json({ ok: true, code: 200, ms: 84, errorKind: null, fingerprint: null });
+    // Task board: made-up Trello cards (an overdue one, one due today, one next week, one without a due date)
+    if (path === '/api/trello/open' && method === 'POST') return json({ ok: true });
+    if (path === '/api/trello') {
+      const day = 86_400_000, t0 = new Date(); t0.setHours(17, 0, 0, 0);
+      const card = (id, name, due, board, list, labels = [], done = false) => ({ id: id.repeat(24), name, due, done, board, list, labels });
+      // as the agent: a tap opens a card only while a Task board widget has "Open cards on the PC" on
+      const canOpen = shownWidgets(await config()).some((w) => w.type === 'trello' && w.options?.open === true);
+      return json({ enabled: true, canOpen, snapshot: { connected: true, error: null, updated: now() - 60000, checked: now() - 60000, cards: [
+        card('a', 'Send the invoice', t0.getTime() - 2 * day, 'Work', 'Doing', [{ name: 'Urgent', color: 'red' }]),
+        card('b', 'Review the release notes', t0.getTime(), 'Work', 'Review', [{ name: 'Docs', color: 'blue' }]),
+        card('c', 'Book the dentist', t0.getTime() + 5 * day, 'Home', 'To do', [{ name: '', color: 'green' }]),
+        card('d', 'Plan the garden', null, 'Home', 'Ideas'),
+      ] } });
+    }
     if (path === '/api/websites') {
       const c = (await config()).websites || { enabled: true, sites: [{ name: 'Home Assistant' }, { name: 'Jellyfin' }, { name: 'Blog' }] };
       const made = [{ state: 'up', code: 200, ms: 84, errorKind: null }, { state: 'up', code: 200, ms: 142, errorKind: null },

@@ -68,6 +68,21 @@ test('Revert brings back a removed wallpaper, and removes one where there was no
   await expect(page.locator('#revert')).toBeDisabled();
 });
 
+test('Revert brings back a replaced wallpaper with its crop', async ({ page }) => {
+  await open(page, '#general', { '': 'old' });
+  const wallpaperZoom = () => page.evaluate(() => cfg.display.wallpaper.cropZoom);
+  await page.evaluate(() => { Object.assign(cfg.display.wallpaper, { cropX: 20, cropY: 50, cropZoom: 200 }); changed(); });
+  await page.locator('#save').click();
+  await expect(page.locator('#revert')).toBeDisabled();
+  await page.locator('#wallpaperFile').setInputFiles(file('new'));
+  await expect.poll(wallpaperZoom).toBe(100);
+  expect(await stored(page, '')).toBe('new');
+  await page.locator('#revert').click();
+  await expect.poll(() => stored(page, '')).toBe('old');
+  expect(await wallpaperZoom()).toBe(200);
+  await expect(page.locator('#revert')).toBeDisabled();
+});
+
 test('a picture that could not be brought back can be reverted again', async ({ page }) => {
   await open(page, '#general', { '': 'old' });
   await page.locator('#wallpaperFile').setInputFiles(file('new'));

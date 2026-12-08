@@ -163,6 +163,7 @@ AddMonitor<GitHubStars>(builder.Services);
 AddMonitor<BambuMonitor>(builder.Services);
 AddMonitor<OctoPrintMonitor>(builder.Services);
 AddMonitor<WebsiteMonitor>(builder.Services);
+AddMonitor<TrelloMonitor>(builder.Services);
 builder.Services.AddSingleton<SteamLibrary>();
 // covers from the Steam store for the games found outside Steam: asked only while a widget's option is on (checked per request)
 builder.Services.AddSingleton(sp => new GameCovers(sp.GetRequiredService<ILogger<GameCovers>>(),
@@ -475,6 +476,7 @@ app.MapGet("/api/settings", (HttpRequest req, ConfigStore cfg, HttpResponse res)
     KlipperConfig.Redact(settings); // and each Klipper printer's API key: "apiKeySet" instead
     BambuConfig.Redact(settings); // and each Bambu printer's access code: "accessCodeSet" instead
     OctoPrintConfig.Redact(settings); // and each OctoPrint printer's API key: "apiKeySet" instead
+    TrelloConfig.Redact(settings); // and the Trello key and token: "keySet" and "tokenSet" instead
     res.Headers["X-Config-Version"] = cfg.Version.ToString();
     return Results.Text(settings.ToJsonString(ConfigStore.WriteOpts), "application/json; charset=utf-8");
 });
@@ -875,6 +877,16 @@ app.MapGet("/api/websites", (WebsiteMonitor sites, ConfigStore cfg) =>
     var w = cfg.Get().Websites; // one read: the switch and the sites come from the same save
     return Results.Json(new { enabled = w.Enabled, sites = sites.Snapshot(w) });
 });
+// Task board: the cached Trello cards only (a phone request never calls Trello). The key and token stay on the computer.
+app.MapGet("/api/trello", (TrelloMonitor trello, ConfigStore cfg, HttpResponse res) =>
+{
+    res.Headers.CacheControl = "no-store";
+    var current = cfg.Get();
+    return Results.Json(new { enabled = current.Trello.Enabled, canOpen = TrelloMonitor.OpenAllowed(current), snapshot = trello.Snapshot() });
+});
+// Opens a card on this computer by its id, with the link the agent read for it (only with the asking widget's own option on).
+app.MapPost("/api/trello/open", (string? id, string? page, string? widget, TrelloMonitor trello) =>
+    trello.Open(id, page, widget) is { } error ? Results.BadRequest(new { error }) : Results.Ok(new { ok = true }));
 app.MapPost("/api/websites/test", async (WebsiteSite body, CancellationToken ct) =>
     Results.Json(await WebsiteMonitor.TestAsync(body, ct)));
 app.MapPost("/api/mqtt/test", async (MqttConfig body, ConfigStore cfg, CancellationToken ct) =>

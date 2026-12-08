@@ -2,8 +2,29 @@
 
 ## Unreleased
 
-- Settings: **Revert** also brings back a wallpaper or a page's own picture that was replaced or removed since the last
-  save. It used to put back only the other settings, so a page's old crop ended up on the new picture.
+- **Task board** widget (Web & data) and an **a Trello card is due** rule: the open Trello cards assigned to you by due
+  date, overdue in red and today's in the accent colour, with their board, list and labels; optionally only some
+  boards, done cards and cards without a due date. Read-only, with an API key and a read-only token kept write-only in
+  **Settings › General › Trello**: two GET requests to `api.trello.com` every 5 minutes, only while a widget or an
+  enabled rule uses them. The phone gets titles, dates, board, list and label names, never descriptions, comments,
+  members or links; **Open cards on the PC** (off by default, checked for the widget that asks) opens a card in the
+  computer's browser by its id. See
+  docs/TRELLO.md (#980, [Varucard](https://github.com/Varucard)).
+- **Wallpaper crop (#1399, #1400, [Rontaro](https://github.com/Rontaro))**: click the wallpaper's thumbnail in
+  **Settings › Display** to choose which part of the picture is shown and how far it is zoomed, like a page's own
+  picture; the crop dialog now frames a blurred picture the way the panel does, and a malformed crop value in
+  `config.json` reads as the default instead of failing the file.
+- **Network scale floor (#1422, #1448, [metergames](https://github.com/metergames))**: a **Minimum network chart scale
+  (KB/s, 0 = automatic)** option on the Metric tile (Network) and on the Chart widget's Download/Upload series, so a
+  quiet connection no longer fills the graph.
+- **macOS: lighter system readings (#1428, #1432, [oa1mgo](https://github.com/oa1mgo))**: GPU, memory, swap and network
+  counters are read in-process instead of starting `ioreg`, `vm_stat` and `sysctl`.
+- **Antigravity discovery backs off (#1428, #1436, [oa1mgo](https://github.com/oa1mgo))**: while Antigravity isn't
+  installed, the quota card looks for it every 5 minutes instead of every 30 s; a refresh still looks at once.
+- **Microphone icon in the widget picker (#1449, [metergames](https://github.com/metergames))**: the Microphone widget
+  has its icon again in Settings, and a missing icon falls back to a generic one instead of an empty box.
+- **Neumorphism and Disable shadows (#1466, [wesley-prado](https://github.com/wesley-prado))**: a transparent Custom
+  HTML widget gets no hairline border.
 
 ## 0.10.20 — 2026-12-08
 

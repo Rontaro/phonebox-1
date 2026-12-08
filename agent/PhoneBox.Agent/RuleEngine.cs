@@ -15,7 +15,7 @@ namespace PhoneBox.Agent;
 /// </summary>
 public sealed class RuleEngine(ConfigStore config, PushStore push, SessionMonitor sessions, MediaMonitor media, SystemMonitor system,
     PrivacyMonitor privacy, CalendarMonitor calendar, ObsMonitor obs, QuotaMonitor quotas, GitHubMonitor github, BatteryMonitor batteries,
-    PingMonitor ping, AudioControl audio, ILogger<RuleEngine> log, WebsiteMonitor? websites = null) : BackgroundService
+    PingMonitor ping, AudioControl audio, ILogger<RuleEngine> log, WebsiteMonitor? websites = null, TrelloMonitor? trello = null) : BackgroundService
 {
     /// <summary>CPU spikes are normal; the CPU rule waits this long unless the rule sets its own "for" time.</summary>
     private const int CpuSustainSec = 15;
@@ -353,6 +353,13 @@ public sealed class RuleEngine(ConfigStore config, PushStore push, SessionMonito
                 if (p is null) return (false, "");
                 if (p.Ms is null || p.LossPct >= 50) return (true, $"{p.Host} unreachable");
                 return p.Ms >= limit ? (true, $"{p.Host} {p.Ms:0} ms") : (false, "");
+            }
+            case "trello-due":
+            {
+                // not done and due before the end of today, overdue ones included; names are part of a board's name. The
+                // number only: the detail is logged and can be pushed, and a card's title stays out of both
+                var due = trello?.Due(names) ?? [];
+                return due.Count == 0 ? (false, "") : (true, due.Count > 1 ? $"{due.Count} Trello cards due" : "1 Trello card due");
             }
             case "website-down":
             {

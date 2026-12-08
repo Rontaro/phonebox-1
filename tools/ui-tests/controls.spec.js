@@ -109,6 +109,7 @@ test('the Pages editor finds the microphone by searching for mute only', async (
   const entry = page.locator('#palette .pal', { hasText: 'Microphone' });
   await expect(entry).toHaveCount(1);
   await expect(entry).toContainText('Mute only');
+  await expect(entry.locator('.pal-ico svg[data-icon="mic"] path')).toBeVisible();
   await entry.click();
   const layout = page.locator('#inspector select').filter({ has: page.locator('option[value="mute"]') });
   await expect(layout).toHaveValue('classic');

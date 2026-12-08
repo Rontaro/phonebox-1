@@ -105,6 +105,10 @@
   // hold) and "fingerprint" (a self-signed site's certificate SHA-256). Checked every "everySec" (at least 30) seconds, only
   // while a Website status widget or an enabled "a website is down" rule uses the site.
   "websites": { "enabled": false, "everySec": 60, "sites": [] },
+  // Trello for the Task board widget and the "a Trello card is due" rule (off by default; Settings › General › Trello, see
+  // docs/TRELLO.md). "key" and "token" are write-only and never reach the phone; the cards are read only while a Task board
+  // widget or an enabled rule uses them, every 5 minutes, with GET requests to api.trello.com only.
+  "trello": { "enabled": false },
   "mqtt": { "enabled": false, "host": null, "port": 1883, "transport": "tcp", "webSocketPath": "/mqtt", "tls": false, "caFile": null, "pinnedFingerprint": null, "clientId": null, "username": null, "keepAliveSec": 60, "cleanSession": true, "willTopic": null, "willPayload": null, "willQos": 0, "willRetain": false, "subscriptions": [], "actions": [] },
 
   // Night mode: between these times the screen dims and only the clock stays. Tap to wake it for 30 s.

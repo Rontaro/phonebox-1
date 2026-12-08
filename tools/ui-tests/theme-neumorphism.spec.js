@@ -5,9 +5,9 @@ const { test, expect } = require('@playwright/test');
 const DARK = 'rgb(29, 31, 35)';
 const LIGHT = 'rgb(57, 61, 68)';
 
-async function show(page, display = {}, widgetAppearance) {
+async function show(page, display = {}, widgetAppearance, extra = []) {
   await page.goto('/panel/style.css');
-  await page.evaluate(({ display, widgetAppearance }) => {
+  await page.evaluate(({ display, widgetAppearance, extra }) => {
     localStorage.clear();
     const cpu = { id: 'cpu', type: 'stat', x: 0, y: 0, w: 4, h: 3, options: { metric: 'cpu' } };
     if (widgetAppearance) cpu.appearance = widgetAppearance;
@@ -17,8 +17,9 @@ async function show(page, display = {}, widgetAppearance) {
         cpu,
         { id: 'gauge', type: 'gauge', x: 4, y: 0, w: 4, h: 3, options: { metric: 'gpu' } },
         { id: 'pomo', type: 'pomodoro', x: 8, y: 0, w: 4, h: 6 },
+        ...extra,
       ] }] }));
-  }, { display, widgetAppearance });
+  }, { display, widgetAppearance, extra });
   await page.goto('/panel/');
   await expect(page.locator('.w-stat').first()).toBeVisible();
 }
@@ -56,4 +57,12 @@ test('with Disable shadows on, a neumorphism card keeps a hairline instead of va
   expect(await shadowOf(card)).toBe('none');
   const border = await card.evaluate((n) => { const s = getComputedStyle(n); return [s.borderTopWidth, s.borderTopColor]; });
   expect(border).toEqual(['1px', 'rgba(255, 255, 255, 0.1)']);
+});
+
+test('with Disable shadows on, a Custom HTML widget that asks for a transparent surface gets no hairline', async ({ page }) => {
+  await show(page, { noShadows: true }, undefined,
+    [{ id: 'web', type: 'html', x: 0, y: 3, w: 4, h: 3, options: { html: '<p>hi</p>', transparent: true } }]);
+  const web = page.locator('.w-html.bare-html');
+  await expect(web).toBeVisible();
+  expect(await web.evaluate((n) => getComputedStyle(n).borderTopColor)).toBe('rgba(0, 0, 0, 0)');
 });

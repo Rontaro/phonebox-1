@@ -200,13 +200,13 @@ public sealed partial class SystemMonitor(ILogger<SystemMonitor> log, ConfigStor
         }
     }
 
-    /// <summary>macOS has no nvidia-smi; the GPU's load and memory come from the IOAccelerator entries of ioreg.</summary>
+    /// <summary>macOS has no nvidia-smi; the GPU's load and memory come from the IOAccelerator registry entries.</summary>
     private async Task AppleGpuLoop(CancellationToken ct)
     {
         // A GPU with memory of its own (an Intel Mac's Radeon or Intel GPU) has its name and size on its PCI device. The
         // PCI devices are read only once such a GPU has shown up, and again only when the set of them changes (an eGPU
-        // plugged in): never on Apple silicon, whose GPU has no memory of its own. Each ioreg start costs WindowServer a
-        // Mach port (#695), so the poll below stays the only regular one.
+        // plugged in): never on Apple silicon, whose GPU has no memory of its own. The regular poll uses IOKit directly;
+        // ioreg remains only as a fallback and for the one-shot PCI lookup.
         IReadOnlyDictionary<string, MacPciGpu> cards = new Dictionary<string, MacPciGpu>();
         var cardsFor = "";          // the accelerators the PCI read found every card for
         var triesFor = ""; var tries = 0; var failures = 0;
@@ -215,9 +215,22 @@ public sealed partial class SystemMonitor(ILogger<SystemMonitor> log, ConfigStor
         {
             try
             {
-                // "" after a timeout: no GPU this round
-                var text = await RunIoreg(ct, "-r", "-d", "1", "-w", "0", "-c", "IOAccelerator");
-                var own = OwnMemoryAccelerators(text);
+                string? text = null;
+                string own;
+#if !WINDOWS
+                IReadOnlyList<AppleAcceleratorReading>? readings = null;
+                if (AppleGpu.TryReadAccelerators(out var direct))
+                {
+                    readings = direct;
+                    own = AppleGpu.OwnMemoryAccelerators(direct);
+                }
+                else
+#endif
+                {
+                    // "" after a timeout: no GPU this round
+                    text = await RunIoreg(ct, "-r", "-d", "1", "-w", "0", "-c", "IOAccelerator");
+                    own = OwnMemoryAccelerators(text);
+                }
                 if (own.Length > 0 && own != cardsFor && DateTime.UtcNow >= retryPci)
                 {
                     if (own != triesFor) { triesFor = own; tries = 0; }
@@ -229,7 +242,13 @@ public sealed partial class SystemMonitor(ILogger<SystemMonitor> log, ConfigStor
                     else retryPci = DateTime.UtcNow + next.Value;
                 }
                 // the SMC's GPU temperature exists only on Apple silicon; a GPU with memory of its own brings its own
-                var gpus = ParseAppleGpus(text, Memory().Total, cards);
+#if !WINDOWS
+                var gpus = readings is not null
+                    ? AppleGpu.BuildAppleGpus(readings, Memory().Total, cards)
+                    : ParseAppleGpus(text ?? "", Memory().Total, cards);
+#else
+                var gpus = ParseAppleGpus(text ?? "", Memory().Total, cards);
+#endif
                 _osGpus = gpus.Count == 0 ? null : gpus.Select(g => g.Integrated && g.Vendor == "apple" ? g with { Temp = _appleGpuTemp ?? g.Temp } : g).ToList();
             }
             catch (OperationCanceledException) { return; }
@@ -699,14 +718,15 @@ public sealed partial class SystemMonitor(ILogger<SystemMonitor> log, ConfigStor
     /// four or five times (#968, #169, #636). A filter row is never counted, not even when picked by name; in the
     /// automatic choice, neither is a row that is neither hardware nor has a connector.
     /// </summary>
-    internal static bool Counted(string name, string description, NetworkInterfaceType type, IReadOnlyList<string> chosen, IfFlags? flags = null)
+    internal static bool Counted(string name, string description, NetworkInterfaceType type,
+        IReadOnlyList<string> chosen, IfFlags? flags = null, bool? unixNames = null)
     {
         if (flags is { Filter: true }) return false;
         if (chosen.Count > 0) return chosen.Contains(name, StringComparer.OrdinalIgnoreCase);
         if (flags is { Hardware: false, Connector: false }) return false;
         if (type is not (NetworkInterfaceType.Ethernet or NetworkInterfaceType.Wireless80211 or NetworkInterfaceType.GigabitEthernet)) return false;
         var d = description + " " + name;
-        if (!OperatingSystem.IsWindows() && (name.StartsWith("docker") || name.StartsWith("veth") || name.StartsWith("br-")
+        if ((unixNames ?? !OperatingSystem.IsWindows()) && (name.StartsWith("docker") || name.StartsWith("veth") || name.StartsWith("br-")
             || name.StartsWith("virbr") || name.StartsWith("utun") || name.StartsWith("awdl") || name.StartsWith("llw"))) return false;
         return !(d.Contains("Virtual", StringComparison.OrdinalIgnoreCase) || d.Contains("Hyper-V", StringComparison.OrdinalIgnoreCase)
             || d.Contains("vEthernet", StringComparison.OrdinalIgnoreCase) || d.Contains("VMware", StringComparison.OrdinalIgnoreCase)
@@ -770,6 +790,9 @@ public sealed partial class SystemMonitor(ILogger<SystemMonitor> log, ConfigStor
     // NetworkRateSampler, skips that reading (#1008)
     private static Dictionary<string, (long Rx, long Tx)> NetBytes(IReadOnlyList<string> chosen)
     {
+#if !WINDOWS
+        if (OperatingSystem.IsMacOS() && MacNetwork.TryReadBytes(chosen, out var macCounters)) return macCounters;
+#endif
         var counters = new Dictionary<string, (long Rx, long Tx)>();
         foreach (var ni in NetworkInterface.GetAllNetworkInterfaces())
         {

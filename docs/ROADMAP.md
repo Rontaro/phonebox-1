@@ -37,6 +37,8 @@ people who proposed or prototyped something are credited in the [changelog](../C
 
 ## Contributions in progress
 
+- **Spotify queue: player buttons** ([#1406](https://github.com/ersinkoc/phonebox/issues/1406)): previous, play/pause, next, shuffle, repeat and like in
+  the queue widget's Now playing card, behind a "Player buttons" option, with no new scopes (also asked in [#1401](https://github.com/ersinkoc/phonebox/issues/1401)).
 - **Spotify browser widget** ([#1283](https://github.com/ersinkoc/phonebox/issues/1283)): first a fix for an idle
   Spotify reading as disconnected and for `play-queued` losing the playlist context on a slow start; then playlists,
   their tracks and Liked songs in their own widget. The new read scopes are asked only when that widget is used, reads
@@ -59,11 +61,6 @@ people who proposed or prototyped something are credited in the [changelog](../C
   tested against a real Discord client.
 - **Feeding PhoneBox from MQTT**: a bridge script and a guide example for pushed values and notifications
   ([#241](https://github.com/ersinkoc/phonebox/issues/241)).
-- **Corsair batteries in Device batteries** ([#773](https://github.com/ersinkoc/phonebox/issues/773)): headsets and
-  mice read over USB HID like the Razer ones, from a list of known devices, with read-only battery and charging
-  queries, no switch to software mode and no fight with iCUE. Pull request
-  [#783](https://github.com/ersinkoc/phonebox/pull/783) is under review: off by default, and a slot that does not answer
-  is not asked again until it reconnects.
 - **T3 Code threads in the AI sessions widget** ([#819](https://github.com/ersinkoc/phonebox/issues/819)): read-only
   and off by default, through the `t3` command T3 Code installs (run from its install path, a time limit, about every
   15 s and only while a T3 Code server runs and a sessions widget is shown); titles only with a second switch.
@@ -72,8 +69,9 @@ people who proposed or prototyped something are credited in the [changelog](../C
   a green emoji and the logo keeps its orange; the other provider glyphs checked the same way.
 - **Phone as a PC speaker** ([#879](https://github.com/ersinkoc/phonebox/issues/879)): first, choosing which Windows
   output Listen to PC audio captures, so a virtual cable can feed only the phone (PR
-  [#884](https://github.com/ersinkoc/phonebox/pull/884)). Playing on while another page is shown (its own option)
-  and a lighter audio transport are judged after that step.
+  [#884](https://github.com/ersinkoc/phonebox/pull/884), shipped in 0.10.4). Next, open for a contributor: playing on
+  while another page is shown, as a widget option off by default with a visible sign on the panel while it plays
+  ([#1364](https://github.com/ersinkoc/phonebox/issues/1364)). A lighter audio transport is judged after that.
 - **Minimum size for Custom HTML widgets** ([#916](https://github.com/ersinkoc/phonebox/issues/916)): "Minimum width"
   and "Minimum height" options (grid cells, default the type's 1×1) that the layout editor and the config
   normalization use like a built-in widget's own minimum.
@@ -132,7 +130,8 @@ people who proposed or prototyped something are credited in the [changelog](../C
   default: the phone's camera over USB through the scrcpy-server the phone microphone already uses (#472), decoded
   with Windows' own H.264 decoder and delivered as an OBS source or a Windows 11 virtual camera (not by writing into
   OBS's virtual camera); no new downloads, and start, stop and state visible on the phone. A small prototype and a
-  design note first.
+  design note first, on the issue. Open point: phones below Android 12 (the reference phone runs Android 11), asked
+  in [#1324](https://github.com/ersinkoc/phonebox/issues/1324). [#1467](https://github.com/ersinkoc/phonebox/pull/1467) was closed for delivering through a window captured by hand.
 - **The playing app's volume in Now playing** ([#673](https://github.com/ersinkoc/phonebox/issues/673)), Windows, the
   first of two pull requests: a widget option that makes the slider control the Core Audio session of the app behind
   the media session (a browser's own session; a WebView2 app through its parent process), with the master volume as a
@@ -197,11 +196,54 @@ people who proposed or prototyped something are credited in the [changelog](../C
   5-hour, weekly and monthly windows from OpenCode's usage endpoint, on the Grok card's rails: off by default, asked
   only while shown (at most every 5 minutes), the key read only from `OPENCODE_API_KEY`, `opencode.json` or `auth.json`
   (no SQLite), never logged or sent to the phone. Zen, a balance with no limit, stays out.
+- **Fire TV / Android TV remote** ([#1321](https://github.com/ersinkoc/phonebox/issues/1321)): four slices, each its own pull request: D-pad focus into page
+  widgets, leaving AOD with D-pad centre / Enter and Back (draft [#1370](https://github.com/ersinkoc/phonebox/pull/1370)), focus into the overview header and a
+  page bar that follows the active page, and a Leanback launcher entry with a TV banner.
+- **Zoom meeting keys, docs only** ([#1331](https://github.com/ersinkoc/phonebox/issues/1331)): `docs/ZOOM.md`, a PowerShell bridge on 127.0.0.1 and a Custom HTML
+  widget, plus a Community add-ons row. No agent code, no Zoom account, no participant names, meeting titles, IDs or
+  chat on the phone; the English-only matching and the leave dialog documented.
+- **Teams call keys, the Zoom way** ([#1413](https://github.com/ersinkoc/phonebox/issues/1413)): `docs/TEAMS.md` and the watcher in the author's repository with a
+  Community add-ons row, no agent code. The caller's name only behind an option in the script, off by default.
+- **Claude Code on another machine** ([#1366](https://github.com/ersinkoc/phonebox/issues/1366)): `claude.remoteHooks`, off by default. One named hook key per
+  machine, each revocable, opens only the three `/api/hooks/claude/*` POST endpoints on the TLS Wi-Fi port (Bearer
+  only); the card names the machine from its key and marks it remote; a PRIVACY.md row.
+- **One theme registry and role tokens** ([#1372](https://github.com/ersinkoc/phonebox/issues/1372)): one registry instead of the hand-kept theme lists, then CSS
+  role tokens for control surfaces with screenshot checks, then Neumorphism moved onto them. The Depth theme
+  ([#1453](https://github.com/ersinkoc/phonebox/pull/1453)) may land first and is migrated with the rest. No user-supplied themes.
+- **Optional single tap for high-risk Allow** ([#1379](https://github.com/ersinkoc/phonebox/issues/1379)): "Confirm high-risk Allow with a second tap", on by
+  default; turning it off removes only the second tap, the banner and countdown stay. No per-agent switches.
+- **Computer notifications on Linux** ([#1384](https://github.com/ersinkoc/phonebox/issues/1384)): on the terms of Windows notifications on the phone (#975): off by
+  default, an empty allow-list, memory only, never logged, a title-only mode, through the notification store. macOS
+  only once a supported source is named.
+- **Copilot Chat in VS Code and Devin sessions** ([#1390](https://github.com/ersinkoc/phonebox/issues/1390), [#1398](https://github.com/ersinkoc/phonebox/issues/1398)): read-only session readers, off by default,
+  titles only behind their own switch, no conversation text. Both read SQLite, which needs `Microsoft.Data.Sqlite`
+  packaged cleanly for the single-file agent and the Windows installer once, shared with the Hermes reader
+  ([#1373](https://github.com/ersinkoc/phonebox/pull/1373)).
+- **A font from your own file** ([#1405](https://github.com/ersinkoc/phonebox/issues/1405)): TTF, OTF or WOFF2 with a size cap, stored next to config.json under a fixed
+  id, served on one allow-listed path; no CSS text from the user.
+- **Jellyfin widget** ([#1434](https://github.com/ersinkoc/phonebox/issues/1434)): now playing, continue watching and latest additions, read only while shown; the
+  API key stays on the computer; https, or http to a private address; a PRIVACY.md row. Playback control later.
+- **Computer time per app** ([#1435](https://github.com/ersinkoc/phonebox/issues/1435)), Windows first: off by default, app names and minutes only (no window titles),
+  kept 30 days on the computer with Clear and an ignore list, nothing stored while off, and a PRIVACY.md section.
+- **Pet widget: reacting to the AI, and your own characters** ([#1462](https://github.com/ersinkoc/phonebox/issues/1462)): fixed activity states only (reading,
+  testing, tests failed, …), from Claude Code hooks behind their own opt-in switch ([#1463](https://github.com/ersinkoc/phonebox/pull/1463)); characters from PNG
+  frames in the config folder ([#1464](https://github.com/ersinkoc/phonebox/pull/1464)). Built-in AI-generated characters stay out; character packs get a
+  Community add-ons row.
+- **The AI-finished vibration, your way** ([#1425](https://github.com/ersinkoc/phonebox/issues/1425)): a strength
+  setting and a few preset patterns for the vibration when an AI session finishes, amplitude only where the phone
+  supports it; today's vibration stays the default.
+- **A browser tab as a Camera source** ([#1424](https://github.com/ersinkoc/phonebox/issues/1424), after #1131): picked in the browser's own prompt, sent only while a
+  Camera widget asks, local port only, nothing stored ([#1411](https://github.com/ersinkoc/phonebox/pull/1411)). No browser extension ([#1412](https://github.com/ersinkoc/phonebox/pull/1412) declined).
 
 ## Open for a contributor
 
 Agreed in principle, not being built in-house. Say so on the issue before starting.
 
+- **Any LibreHardwareMonitor sensor as a metric** ([#1345](https://github.com/ersinkoc/phonebox/issues/1345)), Windows: a picker with search, grouped by hardware,
+  for Metric tiles, gauges and charts, read only while a widget shows it.
+- **The USB phone stays with the active Windows session** ([#1361](https://github.com/ersinkoc/phonebox/issues/1361)): with two accounts signed in, an agent whose
+  session isn't the console session doesn't take over `adb reverse` while the phone has a rule. Default behaviour,
+  no setting; after the local port work ([#1357](https://github.com/ersinkoc/phonebox/pull/1357), [#1358](https://github.com/ersinkoc/phonebox/pull/1358)) and [#1441](https://github.com/ersinkoc/phonebox/pull/1441).
 - **Kodi in Now playing** ([#1278](https://github.com/ersinkoc/phonebox/issues/1278)): Kodi's JSON-RPC API as a Now
   playing source, since Kodi on Windows doesn't publish to the system media session. Off by default; address, port,
   optional username and a write-only password in Settings; local addresses only; read-only, polled only while a media
@@ -355,6 +397,9 @@ Agreed in principle, not being built in-house. Say so on the issue before starti
 
 ## Waiting on a report
 
+- **Panel renderer memory growing overnight** ([#1335](https://github.com/ersinkoc/phonebox/issues/1335)): about 6 MB/h in the WebView renderer's anonymous memory on
+  a OnePlus 7T Pro (WebView 157) while the agent was unreachable, not reproduced elsewhere. Since 0.10.14 the app
+  recovers when the renderer is killed; a night's `dumpsys meminfo` on 0.10.14 or later tells whether it still grows.
 - **The phone app stops after hours without the agent** ([#1035](https://github.com/ersinkoc/phonebox/issues/1035)):
   Android killed it for too many open file descriptors. The panel now asks an unreachable agent less often, and it logs
   its open descriptors by kind as the count climbs, and the last count after a restart. That log line tells which

@@ -171,6 +171,9 @@ public static class Lan
         || path == "/api/octoprint"
         // the Website status widget: each site's id, name and last result (read-only; never the address; /api/websites/test stays local)
         || path == "/api/websites"
+        // the Task board widget: card titles, due dates, board, list and label names (read-only; never the key, the token or a
+        // link), and opening a card on the PC by id, which the agent checks against the widget's own option and its own list
+        || path == "/api/trello" || path == "/api/trello/open"
         // the phone app's own update for a phone without a USB data connection (#1274): the APK of the latest release, as
         // checked against its SHA256SUMS, only for an Android app older than it. No parameters, so nothing else is served
         || path == "/api/app/apk"

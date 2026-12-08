@@ -548,13 +548,15 @@ public sealed partial class QuotaMonitor(ConfigStore config, ILogger<QuotaMonito
                 try
                 {
                     var ok = await RefreshAntigravity(ct);
-                    _nextAntigravity = Environment.TickCount64 + (ok ? 60_000 : 30_000);
+                    _nextAntigravity = Environment.TickCount64
+                        + NextAntigravityDelayMs(ok, _antigravityLastPresent, ref _antigravityAbsentMisses);
                 }
                 catch (OperationCanceledException) when (ct.IsCancellationRequested) { return; }
                 catch (Exception ex)
                 {
                     log.LogWarning("antigravity quota: {Msg}", ex.Message); // never end the loop for Claude, Codex, Grok and Ollama
-                    _nextAntigravity = Environment.TickCount64 + 30_000;
+                    _nextAntigravity = Environment.TickCount64
+                        + NextAntigravityDelayMs(false, _antigravityLastPresent, ref _antigravityAbsentMisses);
                 }
             }
 

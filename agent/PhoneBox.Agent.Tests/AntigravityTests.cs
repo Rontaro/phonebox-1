@@ -39,6 +39,80 @@ public sealed class AntigravityTests
     }
 
     [Fact]
+    public void ProcessMatchingIsSinglePassCaseInsensitiveDistinctAndInDiscoveryPriority()
+    {
+        var enumerations = 0;
+        IEnumerable<(int Pid, string ProcessName)> Processes()
+        {
+            if (++enumerations > 1) throw new InvalidOperationException("Process input was enumerated twice");
+            yield return (3, "LANGUAGE_SERVER");
+            yield return (1, "antigravity ide");
+            yield return (2, "AGY");
+            yield return (2, "agy");
+            yield return (2, "language_server");
+            yield return (4, "unrelated");
+        }
+
+        Assert.Equal(
+            new[] { ("agy", 2), ("language_server", 3), ("language_server", 2), ("Antigravity IDE", 1) },
+            QuotaMonitor.MatchAntigravityProcesses(Processes()).ToArray());
+        Assert.Equal(1, enumerations);
+
+        var noMatches = QuotaMonitor.MatchAntigravityProcesses([(4, "unrelated")]);
+        Assert.Empty(noMatches);
+        Assert.Same(noMatches, QuotaMonitor.MatchAntigravityProcesses([]));
+    }
+
+    [Fact]
+    public void InstallationDetectionCoversCliAndPlatformLocationsWithoutEmptyRoots()
+    {
+        var cliCalls = 0;
+        Assert.True(QuotaMonitor.AntigravityInstalledHere(false, false, "", "",
+            _ => throw new InvalidOperationException("CLI should win"),
+            () => { cliCalls++; return "agy"; }));
+        Assert.Equal(1, cliCalls);
+
+        AssertInstalled(false, false, "/home/u", "", Path.Combine("/home/u", ".gemini", "antigravity"));
+        AssertInstalled(false, false, "/home/u", "", Path.Combine("/home/u", ".gemini", "antigravity-cli"));
+        AssertInstalled(false, true, "/Users/u", "", Path.Combine("/Users/u", "Applications", "Antigravity.app"));
+        AssertInstalled(false, true, "/Users/u", "", "/Applications/Antigravity.app");
+        AssertInstalled(true, false, "C:/Users/u", "C:/Users/u/AppData/Local",
+            Path.Combine("C:/Users/u/AppData/Local", "Programs", "Antigravity"));
+        AssertInstalled(true, false, "C:/Users/u", "C:/Users/u/AppData/Local",
+            Path.Combine("C:/Users/u/AppData/Local", "Antigravity"));
+
+        var checkedPaths = new List<string>();
+        cliCalls = 0;
+        Assert.False(QuotaMonitor.AntigravityInstalledHere(true, false, "", "",
+            path => { checkedPaths.Add(path); return false; },
+            () => { cliCalls++; return null; }));
+        Assert.Empty(checkedPaths);
+        Assert.Equal(1, cliCalls);
+
+        static void AssertInstalled(bool windows, bool macOs, string home, string localAppData, string installed) =>
+            Assert.True(QuotaMonitor.AntigravityInstalledHere(windows, macOs, home, localAppData,
+                path => path == installed, () => null));
+    }
+
+    [Fact]
+    public void MissingInstallationBackoffProgressesCapsAndResets()
+    {
+        var misses = 0;
+        var delays = new List<long>();
+        for (var i = 0; i < 6; i++)
+            delays.Add(QuotaMonitor.NextAntigravityDelayMs(ok: false, present: false, ref misses));
+        Assert.Equal(new long[] { 30_000, 60_000, 120_000, 240_000, 300_000, 300_000 }, delays);
+        Assert.Equal(4, misses);
+
+        Assert.Equal(60_000, QuotaMonitor.NextAntigravityDelayMs(ok: true, present: false, ref misses));
+        Assert.Equal(0, misses);
+        misses = 3;
+        Assert.Equal(30_000, QuotaMonitor.NextAntigravityDelayMs(ok: false, present: true, ref misses));
+        Assert.Equal(0, misses);
+        Assert.Equal(QuotaMonitor.AntigravityMaxBackoffMs, delays[^1]);
+    }
+
+    [Fact]
     public async Task CliRequiresASuccessfulUsageCommandEnvelope()
     {
         var provider = await QuotaMonitor.ReadAntigravityCliAsync("agy", CancellationToken.None, (start, _, _) =>
@@ -871,6 +945,34 @@ public sealed class AntigravityTests
         Assert.Equal(2, cliCalls);
     }
 
+    [Theory]
+    [InlineData(true, false, false, true, 0)]
+    [InlineData(false, true, false, true, 0)]
+    [InlineData(false, false, true, true, 1)]
+    [InlineData(false, false, false, false, 1)]
+    public async Task RefreshRecordsEndpointCliOrInstallationPresence(bool hasEndpoint, bool hasCli,
+        bool installed, bool expectedPresent, int expectedInstalledChecks)
+    {
+        var monitor = new QuotaMonitor(NullLogger<QuotaMonitor>.Instance);
+        var installedChecks = 0;
+        var ok = await monitor.RefreshAntigravityOnceAsync(
+            () => hasEndpoint ? [new QuotaMonitor.AntigravityEndpoint(18765, "tok")] : [],
+            (_, _) => Task.FromResult<QuotaProvider?>(null),
+            () => hasCli ? "agy" : null,
+            (_, _) => Task.FromResult(new QuotaMonitor.AntigravityCliRead(QuotaMonitor.AntigravityCliOutcome.Unavailable, null)),
+            () => 1_000,
+            CancellationToken.None,
+            () => { installedChecks++; return installed; });
+
+        Assert.False(ok);
+        Assert.Equal(expectedPresent, monitor.AntigravityLastPresent);
+        Assert.Equal(expectedInstalledChecks, installedChecks);
+        if (hasEndpoint || hasCli)
+            Assert.Equal("Could not read local Antigravity quotas", Assert.Single(monitor.Snapshot()).Error);
+        else
+            Assert.Empty(monitor.Snapshot());
+    }
+
     [Fact]
     public async Task RefreshAntigravityPreservesCachedLimitsOnAuthRequiredAndClearsStaleCliErrorWhenRemoved()
     {
@@ -935,7 +1037,11 @@ public sealed class AntigravityTests
 
         // Immediate manual refresh within 60 s cooldown must NOT relaunch agy back to back.
         tick = 20_000;
+        monitor.AntigravityAbsentMisses = 4;
+        monitor.NextAntigravityAt = 999_000;
         monitor.OnAntigravityManualRefresh(tick);
+        Assert.Equal(0, monitor.AntigravityAbsentMisses);
+        Assert.Equal(0, monitor.NextAntigravityAt);
         Assert.False(await monitor.RefreshAntigravityOnceAsync(
             () => [],
             (_, _) => Task.FromResult<QuotaProvider?>(null),
@@ -1000,6 +1106,8 @@ public sealed class AntigravityTests
             Assert.False(monitor.IsAntigravityEnabled());
 
             var called = false;
+            monitor.AntigravityAbsentMisses = 4;
+            monitor.NextAntigravityAt = 999_000;
             var ok = await monitor.RefreshAntigravityOnceAsync(
                 () => { called = true; return []; },
                 (_, _) => { called = true; return Task.FromResult<QuotaProvider?>(null); },
@@ -1010,12 +1118,16 @@ public sealed class AntigravityTests
             Assert.False(ok);
             Assert.False(called);
             Assert.Empty(monitor.Snapshot());
+            Assert.Equal(0, monitor.AntigravityAbsentMisses);
+            Assert.False(monitor.AntigravityLastPresent);
+            Assert.Equal(0, monitor.NextAntigravityAt);
         }
         finally
         {
             Directory.Delete(dir, recursive: true);
         }
     }
+
 }
 
 [Collection("Process deadline")]

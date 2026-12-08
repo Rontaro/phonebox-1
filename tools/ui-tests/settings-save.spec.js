@@ -1,5 +1,13 @@
 const { test, expect } = require('@playwright/test');
 
+test('an unknown Settings icon draws the default shape', async ({ page }) => {
+  await page.goto('/settings/');
+  expect(await page.evaluate(() => {
+    const drawing = icon('missing-test-icon');
+    return { name: drawing.dataset.icon, hasPath: !!drawing.querySelector('path') };
+  })).toEqual({ name: 'circle-dot', hasPath: true });
+});
+
 async function editTheme(page) {
   await page.goto('/settings/#general');
   const theme = page.locator('[data-bind="display.theme"]');

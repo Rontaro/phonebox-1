@@ -147,7 +147,7 @@ textarea { width: 100%; resize: vertical; }
 [hidden] { display: none !important; }
 .modal { position: fixed; inset: 0; z-index: 40; background: rgba(0,0,0,.45); display: flex; align-items: center; justify-content: center; padding: 24px; }
 .pic-crop { position: relative; overflow: hidden; background: #000; }
-.pic-crop img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; pointer-events: none; }
+.pic-crop img { position: absolute; left: 0; top: 0; max-width: none; width: 100%; height: 100%; object-fit: cover; pointer-events: none; }
 button.pic-crop { padding: 0; height: 54px; border-radius: 6px; border: 1px solid var(--line); cursor: pointer; flex: none; }
 button.pic-crop:hover { border-color: var(--accent); }
 #picCrop { margin: 12px auto; border-radius: 10px; cursor: grab; touch-action: none; user-select: none; }
@@ -867,6 +867,18 @@ body.solo #general > h2, body.solo #general > .lead { display: none; }
         <p id="slackScopes" hidden role="status" style="margin:8px 0 0;font-size:13px;color:var(--warn)"></p>
       </div>
 
+      <div class="card" data-status="trello.enabled" data-area="connections">
+        <h3 data-i18n="s.trello.title">Trello</h3>
+        <div class="row" style="margin-bottom:8px"><label class="switch"><input type="checkbox" data-bind="trello.enabled" aria-labelledby="trelloEnabledLabel"><span></span></label> <span id="trelloEnabledLabel" data-i18n="s.trello.enable">Connect Trello (for the Task board widget and the "a Trello card is due" rule)</span></div>
+        <p class="hint" style="margin:0 0 12px" data-i18n="s.trello.hint">Read-only: the agent reads the open cards assigned to you every 5 minutes, only while a Task board widget or an enabled rule uses them, and never changes anything in Trello. Paste the API key of a Power-Up of your own and a read-only token. They are write-only: this page never shows them again, and they go only to api.trello.com, never to the phone or the log. Step by step: docs/TRELLO.md.</p>
+        <div class="grid2">
+          <div class="field"><label for="trelloKey" data-i18n="s.trello.key">API key</label><input id="trelloKey" type="password" autocomplete="new-password" spellcheck="false">
+            <button class="btn sm" id="trelloKeyRemove" data-i18n="s.trello.removeKey" hidden>Remove the saved key</button></div>
+          <div class="field"><label for="trelloToken" data-i18n="s.trello.token">Token</label><input id="trelloToken" type="password" autocomplete="new-password" spellcheck="false">
+            <button class="btn sm" id="trelloTokenRemove" data-i18n="s.trello.removeToken" hidden>Remove the saved token</button></div>
+        </div>
+      </div>
+
       <div class="card" data-status="klipper.enabled" data-area="connections" id="klipperCard">
         <h3 data-i18n="s.klipper.title">Klipper printers</h3>
         <div class="row" style="margin-bottom:8px"><label class="switch"><input type="checkbox" data-bind="klipper.enabled" aria-labelledby="klipperEnabledLabel"><span></span></label> <span id="klipperEnabledLabel" data-i18n="s.klipper.enable">Read Klipper printers (for the Klipper printer widget)</span></div>
@@ -957,7 +969,7 @@ body.solo #general > h2, body.solo #general > .lead { display: none; }
         </div>
         <div class="field" style="max-width:640px"><label data-i18n="s.display.wallpaper">Wallpaper</label>
           <div class="row" style="align-items:center;gap:8px;flex-wrap:wrap">
-            <img id="wallpaperPreview" alt="" style="width:96px;height:54px;object-fit:cover;border-radius:6px;border:1px solid var(--line);display:none">
+            <button class="pic-crop" type="button" id="wallpaperCrop" data-i18n-title="s.js.photoBgCrop" title="Choose the crop" hidden><img id="wallpaperPreview" alt=""></button>
             <input type="file" id="wallpaperFile" accept=".jpg,.jpeg,.png,.webp,image/jpeg,image/png,image/webp" style="display:none">
             <button class="btn sm" type="button" id="wallpaperUpload" data-i18n="s.display.wallpaperUpload">Choose a picture…</button>
             <button class="btn sm" type="button" id="wallpaperRemove" data-i18n="s.k.remove" style="display:none">Remove</button>
@@ -1385,12 +1397,14 @@ body.solo #general > h2, body.solo #general > .lead { display: none; }
 <script src="../panel/locale-zh-Hant.js"></script>
 <script src="../panel/locale-workbuddy.js"></script>
 <script src="../panel/locale-zz-night.js"></script>
+<script src="../panel/locale-zz-network-scale.js"></script>
 <script src="../panel/locale-zz-prayer.js"></script>
 <script src="../panel/locale-zz-bambu.js"></script>
 <script src="../panel/locale-zz-torch.js"></script>
 <script src="../panel/locale-zz-klipper.js"></script>
 <script src="../panel/locale-zz-octoprint.js"></script>
 <script src="../panel/locale-zz-websites.js"></script>
+<script src="../panel/locale-zz-trello.js"></script>
 <script src="../panel/locale-zz-pagepicture.js"></script>
 <script src="../panel/locale-zz-changelog.js"></script>
 <script src="../panel/locale-zz-ghstars.js"></script>
@@ -1470,6 +1484,7 @@ const ICONS = {
   'chart-column': '<path d="M3 3v16a2 2 0 0 0 2 2h16"/><path d="M18 17V9"/><path d="M13 17V5"/><path d="M8 17v-3"/>',
   'circle-check': '<path d="M2 12a10 10 0 1 0 20 0a10 10 0 1 0 -20 0"/><path d="m9 12 2 2 4-4"/>',
   'circle-dot': '<path d="M2 12a10 10 0 1 0 20 0a10 10 0 1 0 -20 0"/><path d="M11 12a1 1 0 1 0 2 0a1 1 0 1 0 -2 0"/>',
+  mic: '<path d="M12 2a3 3 0 0 0-3 3v6a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3zM19 10v1a7 7 0 0 1-14 0v-1M12 18v4M8 22h8"/>',
   'circle-x': '<path d="M2 12a10 10 0 1 0 20 0a10 10 0 1 0 -20 0"/><path d="m15 9-6 6"/><path d="m9 9 6 6"/>',
   'clapperboard': '<path d="M20.2 6 3 11l-.9-2.4c-.3-1.1.3-2.2 1.3-2.5l13.5-4c1.1-.3 2.2.3 2.5 1.3Z"/><path d="m6.2 5.3 3.1 3.9"/><path d="m12.4 3.4 3.1 4"/><path d="M3 11h18v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2Z"/>',
   'clock': '<path d="M2 12a10 10 0 1 0 20 0a10 10 0 1 0 -20 0"/><path d="M12 6L12 12L16 14"/>',
@@ -1575,10 +1590,11 @@ const ICONS = {
 };
 // icon('download') → an inline <svg> in currentColor, sized in em so it follows text and theme.
 const icon = (name, cls = '') => {
+  const resolved = Object.hasOwn(ICONS, name) ? name : 'circle-dot';
   const t = document.createElement('template');
-  t.innerHTML = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="ico${cls ? ' ' + cls : ''}" aria-hidden="true">${ICONS[name]}</svg>`;
+  t.innerHTML = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="ico${cls ? ' ' + cls : ''}" aria-hidden="true">${ICONS[resolved]}</svg>`;
   const s = t.content.firstElementChild;
-  s.dataset.icon = name;
+  s.dataset.icon = resolved;
   return s;
 };
 
@@ -1683,6 +1699,7 @@ function changed() {
   $('hdr').classList.toggle('is-dirty', dirty);
   $('json').value = JSON.stringify(cfg, null, 2);
   refreshIndexStatus();
+  drawWallpaperCrop();
   queuePreview();
 }
 
@@ -1832,12 +1849,15 @@ function optVal(w, o) {
   // The previous Clock alignment value is an alias for the logical start.
   return w.type === 'clock' && o.key === 'align' && value === 'left' ? 'start' : value;
 }
-/** An option with showWhen {key, not} is drawn only while the widget's option <key> is not set to <not> (an option that does nothing while another is off is not offered). */
+/** An option can depend on a sibling's value (is / not) or on what's selected in a multi-choice list (includesAny). */
 function optionShown(w, d, o) {
   if (!o.showWhen) return true;
-  const driver = d.options.find((x) => x.key === o.showWhen.key);
+  const { key, is, not, includesAny } = o.showWhen;
+  const driver = d.options.find((x) => x.key === key);
   const v = driver ? optVal(w, driver) : undefined;
-  return v !== o.showWhen.not;
+  if (includesAny) return Array.isArray(v) && includesAny.some((choice) => v.includes(choice));
+  if (is !== undefined) return v === is;
+  return v !== not;
 }
 function optionLabel(w, d, o) {
   if (!o.labelWhen) return o.label;
@@ -2097,7 +2117,7 @@ function renderPageEditor() {
   const pbRange = h('input', { type: 'range', min: 0, max: 90, step: 5, value: pbDim, 'aria-label': t('s.js.photoBgDim'), style: { flex: '1', minWidth: '120px' }, oninput: (e) => { p.photoBg.dim = Number(e.target.value); pbOutput.textContent = e.target.value + '%'; changed(); } });
   const pbBlur = pb?.blur ?? 0;
   const pbBlurOutput = h('output', { style: { fontVariantNumeric: 'tabular-nums' } }, pbBlur + ' px');
-  const pbBlurRange = h('input', { type: 'range', min: 0, max: 20, step: 1, value: pbBlur, 'aria-label': t('s.js.photoBgBlur'), style: { flex: '1', minWidth: '120px' }, oninput: (e) => { p.photoBg.blur = Number(e.target.value); pbBlurOutput.textContent = e.target.value + ' px'; changed(); } });
+  const pbBlurRange = h('input', { type: 'range', min: 0, max: 20, step: 1, value: pbBlur, 'aria-label': t('s.js.photoBgBlur'), style: { flex: '1', minWidth: '120px' }, oninput: (e) => { p.photoBg.blur = Number(e.target.value); pbBlurOutput.textContent = e.target.value + ' px'; changed(); const thumb = $('pagePicCrop')?.firstChild; if (thumb) drawCrop(thumb, cropOf(p.photoBg), p.photoBg.blur, previewViewport(editorScreen())); } });
   $('peHead').replaceChildren(
     h('div', { class: 'card' },
       h('div', { class: 'row', style: { gap: '10px' } },
@@ -2784,21 +2804,29 @@ function optionField(w, o, onValChange) {
     case 'multi': {
       // read the stored value on every change: the inspector is not rebuilt between two ticks
       const cur = () => { const x = optVal(w, o); return Array.isArray(x) ? x : []; };
-      const optsBox = h('div', { class: 'opts' });
+      const optsBox = h('div', { class: 'opts', 'data-multi-option': o.key });
+      const drives = d?.options?.some((x) => x.showWhen?.key === o.key);
       const canFollow = o.key === 'providers' && FOLLOWS_SHARED.has(w.type);
       const following = () => canFollow && followsShared(w);
       let currentChoices = [...(o.choices || [])];
       const renderChoices = (choices) => {
         currentChoices = choices;
         const selected = cur();
-        optsBox.replaceChildren(...choices.map(([k, l]) => h('label', { class: 'check' }, h('input', { type: 'checkbox', checked: selected.includes(k), disabled: following(), onchange: (e) => {
+        optsBox.replaceChildren(...choices.map(([k, l]) => h('label', { class: 'check' }, h('input', { type: 'checkbox', value: k, checked: selected.includes(k), disabled: following(), onchange: (e) => {
           const picked = new Set(cur());
           if (e.target.checked) picked.add(k); else picked.delete(k);
           const knownOrder = currentChoices.map((c) => c[0]).filter((x) => picked.has(x));
           const preservedUnknown = [...picked].filter((x) => !knownOrder.includes(x));
           const next = [...knownOrder, ...preservedUnknown];
           if (!next.length) { e.target.checked = true; toast(t('s.js.keepOne'), true); return; }
+          const keepFocus = e.target === document.activeElement;
           set(o.key, next);
+          if (!drives) return;
+          renderInspector();
+          if (keepFocus) {
+            const group = `[data-multi-option="${CSS.escape(o.key)}"]`;
+            $('inspector').querySelector(`${group} input[value="${CSS.escape(k)}"]`)?.focus({ preventScroll: true });
+          }
         } }), l)));
       };
       const withSaved = (list) => {
@@ -3658,6 +3686,29 @@ $('slackToken').oninput = () => {
   changed();
 };
 $('slackTokenRemove').onclick = () => { markRemoving(cfg.slack); cfg.slack.token = ''; $('slackToken').value = ''; renderSlack(); changed(); };
+// Trello: the key and the token are write-only like the Slack token ("keySet" and "tokenSet" instead); "Remove" sends an empty one
+function renderTrello() {
+  for (const [field, flag, id] of [['key', 'keySet', 'trelloKey'], ['token', 'tokenSet', 'trelloToken']]) {
+    const saved = !!cfg.trello[flag] && cfg.trello[field] !== '';
+    $(id).value = typeof cfg.trello[field] === 'string' ? cfg.trello[field] : '';
+    $(id).placeholder = saved ? '••••••••' : '';
+    $(id + 'Remove').hidden = !saved;
+  }
+}
+for (const [field, flag, id] of [['key', 'keySet', 'trelloKey'], ['token', 'tokenSet', 'trelloToken']]) {
+  const removing = 'removing' + field[0].toUpperCase() + field.slice(1);
+  $(id).oninput = () => {
+    if ($(id).value) cfg.trello[field] = $(id).value;
+    // emptied again: the stored one stays, unless it was removed first (Remove is hidden then) and stays removed
+    else if (cfg.trello[flag] && cfg.trello[removing]) cfg.trello[field] = '';
+    else delete cfg.trello[field];
+    changed();
+  };
+  $(id + 'Remove').onclick = () => {
+    Object.defineProperty(cfg.trello, removing, { value: true, writable: true, configurable: true, enumerable: false });
+    cfg.trello[field] = ''; $(id).value = ''; renderTrello(); changed();
+  };
+}
 // Remove was pressed for this section's saved secret: kept on the object but never saved (not enumerable), and gone with
 // it when the settings are loaded again. A redraw that shows Remove again (typing a new key, then something else
 // redrawing the form) must not turn an emptied field back into "keep the stored one".
@@ -4394,6 +4445,7 @@ const TRIGGERS = {
   'battery-low': { label: 'a device battery is below', value: '%', def: 20, match: 'any device (or: mouse|headset)' },
   'ping-high': { label: 'the network is slow', value: 'ms (or unreachable)', def: 150 },
   'website-down': { label: 'a website is down', match: 'any site (or: home|blog)' },
+  'trello-due': { label: 'a Trello card is due (today or overdue)', match: 'any board (or: work|home)' },
   always: { label: 'always (use the days and hours below)' },
 };
 const ACTIONS = { goto: 'show the page', notify: 'show a notification', push: 'push a value', shortcut: 'run a shortcut', night: 'show the night screen' };
@@ -5693,6 +5745,7 @@ function bindLanguage() {
 }
 
 function bindForm() {
+  drawWallpaperCrop();
   renderAppearanceSettings();
   renderControlSettings();
   bindLanguage();
@@ -5735,6 +5788,7 @@ function bindForm() {
   renderOctoPrint();
   renderWebsites();
   renderSlack();
+  renderTrello();
   renderOllamaKey();
   renderSlackScopes();
   renderClaudeDirs();
@@ -5903,6 +5957,7 @@ function fillDefaults() {
   cfg.charge ??= { enabled: false, min: 50, max: 80, method: 'ha' };
   cfg.steam ??= { enabled: false };
   cfg.slack ??= { enabled: false };
+  cfg.trello ??= { enabled: false };
   cfg.ollama ??= {};
   cfg.klipper ??= { enabled: false, printers: [] };
   cfg.bambu ??= { enabled: false, printers: [] };
@@ -6279,12 +6334,13 @@ async function refreshWallpaper() {
     if (img.dataset.url) URL.revokeObjectURL(img.dataset.url);
     img.dataset.url = URL.createObjectURL(blob);
     img.src = img.dataset.url;
-    img.style.display = '';
+    $('wallpaperCrop').hidden = false;
+    drawWallpaperCrop();
     $('wallpaperRemove').style.display = '';
     wallpaperShown = 'settings-' + mine; // a new address for each picture, which the agent never caches
   } catch (_) {
     if (mine !== wallpaperRefresh) return;
-    img.style.display = 'none';
+    $('wallpaperCrop').hidden = true;
     $('wallpaperRemove').style.display = 'none';
     wallpaperShown = null;
   }
@@ -6303,9 +6359,21 @@ async function sendWallpaper(method, body, type) {
     // make the next upload or removal fail as a conflict
     if (j.version) cfgVersion = j.version;
     if (!res.ok) throw new Error(j.error || t('s.k.uploadFailed'));
+    if (method === 'POST') setCrop(cfg?.display?.wallpaper, { ...CROP_DEFAULT }); // as for a page's picture
     toast(t(method === 'DELETE' ? 's.display.wallpaperRemoved' : 's.display.wallpaperSaved'));
   } catch (err) { toast(err.message, true); }
   refreshWallpaper();
+}
+// the wallpaper is behind every page: its frame has the shape of the panel as the phone holds it (Orientation), not of
+// the layout being edited under Pages
+function wallpaperScreen() {
+  return previewViewport(cfg?.display?.orientation === 'portrait' ? EDITOR_SCREENS.upright : uprightOn() ? EDITOR_SCREENS.phone : editorScreen());
+}
+function drawWallpaperCrop() {
+  if (!cfg || $('wallpaperCrop').hidden) return;
+  const { width, height } = wallpaperScreen();
+  $('wallpaperCrop').style.aspectRatio = `${width} / ${height}`;
+  drawCrop($('wallpaperPreview'), cropOf(cfg.display?.wallpaper), cfg.display?.wallpaper?.blur, { width, height });
 }
 
 // ---------------------------------------------------------------- a page's own picture (Settings › Pages)
@@ -6370,44 +6438,53 @@ function pagePictureRow(p) {
       entry?.url ? h('button', { class: 'btn sm', type: 'button', onclick: () => queuePicture(() => sendPagePicture(p.id, 'DELETE')) }, t('s.k.remove')) : null),
     h('p', { class: 'hint', style: { margin: '6px 0 0' } }, t('s.js.photoBgImageHint')));
 }
-// The picture's crop: which part of it fills the page, and how far it is zoomed in. Only these numbers are saved (with
-// the page); the picture stays whole, so the crop can be changed at any time. Drawn like the panel's .page-bg-img.
+// The crop of a page's picture or of the wallpaper: which part of it is shown, and how far it is zoomed in. Only these
+// numbers are saved, with the other settings; the picture stays whole, so the crop can be changed at any time. Drawn
+// like the panel's .page-bg-img and #wallpaper.
 const CROP_DEFAULT = { cropX: 50, cropY: 50, cropZoom: 100 };
 const cropOf = (pb) => ({ cropX: pb?.cropX ?? 50, cropY: pb?.cropY ?? 50, cropZoom: pb?.cropZoom ?? 100 });
-function drawCrop(img, c) {
+// With a blur the panel's picture reaches past the screen by twice the blur on each side, which moves the crop a little:
+// the same here, in percent of the screen the frame stands for.
+function drawCrop(img, c, blur, { width, height }) {
+  const past = 2 * Math.min(20, Math.max(0, +blur || 0));
+  Object.assign(img.style, { left: `${-past / width * 100}%`, top: `${-past / height * 100}%`,
+    width: `${100 + 2 * past / width * 100}%`, height: `${100 + 2 * past / height * 100}%` });
   img.style.objectPosition = img.style.transformOrigin = `${c.cropX}% ${c.cropY}%`;
   img.style.transform = `scale(${c.cropZoom / 100})`;
 }
+function setCrop(look, crop) {
+  if (!look || JSON.stringify(cropOf(look)) === JSON.stringify(crop)) return;
+  Object.assign(look, crop);
+  changed(); // draws the wallpaper's thumbnail too
+}
 // the page is looked up by its id: saving or reverting meanwhile replaces the page objects
-function setCrop(id, crop) {
-  const pb = cfg.pages.find((x) => x.id === id)?.photoBg;
-  if (!pb || JSON.stringify(cropOf(pb)) === JSON.stringify(crop)) return;
-  Object.assign(pb, crop);
-  changed();
+function setPageCrop(id, crop) {
+  setCrop(cfg.pages.find((x) => x.id === id)?.photoBg, crop);
   const row = $('pagePicRow');
   if (row && curPage()?.id === id) row.replaceWith(pagePictureRow(curPage()));
 }
 function cropThumb(p, url) {
   const { width, height } = previewViewport(editorScreen());
   const img = h('img', { src: url, alt: '' });
-  drawCrop(img, cropOf(p.photoBg));
+  drawCrop(img, cropOf(p.photoBg), p.photoBg?.blur, { width, height });
   return h('button', { class: 'pic-crop', type: 'button', id: 'pagePicCrop', title: t('s.js.photoBgCrop'), 'aria-label': t('s.js.photoBgCrop'),
-    style: { aspectRatio: `${width} / ${height}` }, onclick: () => openCrop(p, url) }, img);
+    style: { aspectRatio: `${width} / ${height}` },
+    onclick: () => openCrop(url, p.photoBg, previewViewport(editorScreen()), (c) => setPageCrop(p.id, c), 'pagePicCrop') }, img);
 }
-function openCrop(p, url) {
-  const id = p.id, c = cropOf(p.photoBg);
-  const { width, height } = previewViewport(editorScreen());
+// look: where the crop is now; screen: the frame's shape; use: called with the crop chosen; opener: the thumbnail's id
+function openCrop(url, look, { width, height }, use, opener) {
+  const c = cropOf(look);
   const img = h('img', { src: url, alt: '', draggable: 'false' });
   const clamp = (v, min, max) => Math.round(Math.min(max, Math.max(min, v)) * 10) / 10;
-  // the picture's size in the frame at a zoom, and how much of it is outside the frame
+  // the picture's size at a zoom, and how much of it is outside its box (the frame, plus what the blur adds around it)
   const sizes = (zoom) => {
-    const W = frame.clientWidth, H = frame.clientHeight;
+    const W = img.offsetWidth, H = img.offsetHeight;
     const k = Math.max(W / (img.naturalWidth || W), H / (img.naturalHeight || H)) * zoom / 100;
     const w = (img.naturalWidth || W) * k, hh = (img.naturalHeight || H) * k;
     return { W, H, w, h: hh, ox: w - W, oy: hh - H };
   };
-  const draw = () => { drawCrop(img, c); zoom.value = c.cropZoom; out.textContent = Math.round(c.cropZoom) + '%'; };
-  // under a pixel outside the frame there is nothing to move along that side
+  const draw = () => { drawCrop(img, c, look?.blur, { width, height }); zoom.value = c.cropZoom; out.textContent = Math.round(c.cropZoom) + '%'; };
+  // under a pixel outside the box there is nothing to move along that side
   const moveBy = (dx, dy, from = c) => {
     const s = sizes(c.cropZoom);
     if (s.ox > 1) c.cropX = clamp(from.cropX - dx / s.ox * 100, 0, 100);
@@ -6443,9 +6520,9 @@ function openCrop(p, url) {
     frame,
     h('div', { class: 'row', style: { gap: '10px', alignItems: 'center' } }, h('label', {}, t('s.js.photoBgCropZoom')), zoom, out,
       h('button', { class: 'btn sm', type: 'button', id: 'picCropReset', onclick: () => { Object.assign(c, CROP_DEFAULT); draw(); } }, t('s.js.photoBgCropReset'))));
-  const apply = h('button', { class: 'btn primary', type: 'button', id: 'picCropApply', onclick: () => { setCrop(id, c); closeModal(); } }, t('s.js.photoBgCropApply'));
+  const apply = h('button', { class: 'btn primary', type: 'button', id: 'picCropApply', onclick: () => { use(c); closeModal(); } }, t('s.js.photoBgCropApply'));
   $('modalClose').before(apply);
-  onModalClose = () => { apply.remove(); $('pagePicCrop')?.focus(); };
+  onModalClose = () => { apply.remove(); $(opener)?.focus(); };
   draw();
   $('modal').hidden = false;
   frame.focus({ preventScroll: true });
@@ -6471,7 +6548,7 @@ async function sendPagePicture(id, method, body, type) {
       if (row && curPage()?.id === id) row.replaceWith(pagePictureRow(curPage()));
       queuePreview();
     }
-    if (method === 'POST') setCrop(id, { ...CROP_DEFAULT }); // another picture: the old one's crop means nothing on it
+    if (method === 'POST') setPageCrop(id, { ...CROP_DEFAULT }); // another picture: the old one's crop means nothing on it
     toast(t(method === 'DELETE' ? 's.js.photoBgImageRemoved' : 's.js.photoBgImageSaved'));
   } catch (err) { toast(err.message, true); }
   refreshPagePicture(id);
@@ -6483,6 +6560,7 @@ $('wallpaperFile').onchange = (e) => {
   e.target.value = '';
   if (f) queuePicture(() => sendWallpaper('POST', f, f.type));
 };
+$('wallpaperCrop').onclick = () => openCrop($('wallpaperPreview').src, cfg.display.wallpaper, wallpaperScreen(), (c) => setCrop(cfg.display.wallpaper, c), 'wallpaperCrop');
 $('wallpaperRemove').onclick = () => queuePicture(() => sendWallpaper('DELETE'));
 refreshWallpaper();
 $('modalClose').onclick = closeModal;
