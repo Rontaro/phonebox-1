@@ -112,6 +112,8 @@ public sealed class AgentConfig
 
     /// <summary>Trello for the Task board widget and the "a Trello card is due" rule (off by default). The key and the token are write-only and never reach the phone.</summary>
     public TrelloConfig Trello { get; set; } = new();
+    /// <summary>Time per app, recorded on this computer for the Computer time widget (Windows; off by default). The phone cannot change it and gets only the totals its widget shows.</summary>
+    public ComputerTimeConfig ComputerTime { get; set; } = new();
     /// <summary>The phone's microphone, played into a virtual audio cable (Windows; off by default).</summary>
     public PhoneMicConfig PhoneMic { get; set; } = new();
 
@@ -1492,6 +1494,7 @@ public sealed partial class ConfigStore(string path)
         c.OctoPrint = OctoPrintConfig.Normalized(c.OctoPrint);
         c.Websites = WebsiteConfig.Normalized(c.Websites);
         c.Trello = TrelloConfig.Normalized(c.Trello);
+        c.ComputerTime = ComputerTimeConfig.Normalized(c.ComputerTime);
         c.PhoneMic ??= new();
         var mic = c.PhoneMic;
         if (!ScrcpyAudio.MicSources.Contains(mic.Source)) mic.Source = "mic-camcorder";
