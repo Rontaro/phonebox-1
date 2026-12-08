@@ -287,8 +287,8 @@ Last updated: 2026-11-26 (PhoneBox 0.9.30).
   widget gets, over the same USB / paired Wi-Fi link as other panel data, today's and the last 7 days' totals, the
   total of each of those days (unless the chart is off) and the display names and times of that widget's top apps (5
   by default, at most 12); a panel other people in the room may see shows them too. The phone cannot turn the
-  recording on. Turning it off stops the recording and the phone gets nothing more; **Clear recorded times** in
-  Settings deletes the file.
+  recording on. While it is off nothing is recorded and the phone gets nothing; what was recorded before stays on the
+  computer until its 30 days are over or you press **Clear recorded times** in Settings, which deletes the file.
 - **The phone's own music in Now playing** (Android, off by default; **Phone bridge › Show the phone's music in Now
   playing**): while it is on, the app reads the title, artist, album, position and cover picture of the song another app
   is playing on the phone (Android's media sessions, which needs Notification access to PhoneBox) and shows it in the

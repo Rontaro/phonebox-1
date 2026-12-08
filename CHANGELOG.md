@@ -10,6 +10,10 @@
   members or links; **Open cards on the PC** (off by default, checked for the widget that asks) opens a card in the
   computer's browser by its id. See
   docs/TRELLO.md (#980, [Varucard](https://github.com/Varucard)).
+- **Computer time** widget (Windows): how long each app was in front today and over the last 7 days, with the total, the
+  top apps as bars and a 7-day chart. Off until you turn it on in **Settings › General › Computer time**; time counts only
+  while the computer is in use. App names and seconds per day stay on the computer for 30 days, never window titles, with
+  an ignore list and **Clear recorded times** (#1435, [Rontaro](https://github.com/Rontaro)).
 - **Wallpaper crop (#1399, #1400, [Rontaro](https://github.com/Rontaro))**: click the wallpaper's thumbnail in
   **Settings › Display** to choose which part of the picture is shown and how far it is zoomed, like a page's own
   picture; the crop dialog now frames a blurred picture the way the panel does, and a malformed crop value in
