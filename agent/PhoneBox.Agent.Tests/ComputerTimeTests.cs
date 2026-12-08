@@ -224,10 +224,10 @@ public sealed class ComputerTimeTests : IDisposable
     [Fact(DisplayName = "Impossible times in the file are left out")]
     public void ImpossibleTimes()
     {
-        File.WriteAllText(DataPath, "{\"days\":{\"2026-12-08\":{\"chrome\":{\"Google Chrome\":60},\"a\":{\"A\":-5},\"b\":{\"B\":1e300}},\"someday\":{\"c\":{\"C\":5}}}}");
+        File.WriteAllText(DataPath, "{\"days\":{\"2026-12-08\":{\"chrome\":{\"Google Chrome\":60},\"long\":{\"Set back\":93600},\"a\":{\"A\":-5},\"b\":{\"B\":1e300}},\"someday\":{\"c\":{\"C\":5}}}}");
         var time = Start();
         time.Look();
-        Assert.Equal([("Google Chrome", 60)], Apps(State(time), "week"));
+        Assert.Equal([("Set back", 93600), ("Google Chrome", 60)], Apps(State(time), "week")); // 26 hours: the clock was set back
     }
 
     [Fact(DisplayName = "A file another program holds is not replaced: recording waits until it can be read")]
@@ -381,6 +381,12 @@ public sealed class ComputerTimeTests : IDisposable
         Assert.Equal(["chrome", "Google Chrome"], ComputerTimeConfig.Normalized(new() { Ignore = [" chrome.exe ", "", "CHROME", "Google Chrome", null!] }).Ignore);
         Assert.Empty(ComputerTimeConfig.Normalized(new() { Ignore = null! }).Ignore);
         Assert.True(ComputerTimeConfig.Normalized(new() { Ignore = ["Tool.exe"] }).Ignores("t64", "Tool.exe")); // clicked in Settings by its shown name
+        // cleaned again at every read: the same name each time, so it is still ignored after a restart
+        var twice = ComputerTimeConfig.Normalized(ComputerTimeConfig.Normalized(new() { Ignore = ["Tool.exe.exe"] }));
+        Assert.True(twice.Ignores("worker", "Tool.exe.exe"));
+        foreach (var bad in new[] { "0", "\"true\"", "null", "{}" })
+            Assert.False(JsonSerializer.Deserialize<ComputerTimeConfig>($"{{\"enabled\":{bad}}}", JsonSerializerOptions.Web)!.Enabled);
+        Assert.True(JsonSerializer.Deserialize<ComputerTimeConfig>("{\"enabled\":true}", JsonSerializerOptions.Web)!.Enabled);
         Assert.Null(ComputerTimeConfig.Invalid(null));
         Assert.Null(ComputerTimeConfig.Invalid(new() { Ignore = ["chrome"] }));
         Assert.NotNull(ComputerTimeConfig.Invalid(new() { Ignore = [new string('x', 101)] }));

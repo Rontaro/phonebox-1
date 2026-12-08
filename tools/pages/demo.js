@@ -556,7 +556,6 @@
       .map(([x, i]) => [`${p.id}/${w.id}:${x.id || `card-${i}`}`, x]) : [])]))
     .find(([k, w]) => w.type === type && k === key)?.[1];
   const consoleWidget = (c, key) => panelWidget(c, key, 'app-console');
-  let computerTimeCleared = false;
   const DEMO_CONSOLE = { id: 'photoshop', label: 'Photoshop', keys: ['Brush', 'Eraser', 'Undo', 'Redo', 'Zoom in', 'Zoom out', 'Fit', 'Save'],
     dial: { left: true, right: true, press: true } };
   const json = (o, status = 200, headers = {}) => new Response(JSON.stringify(o), { status, headers: { 'Content-Type': 'application/json; charset=utf-8', ...headers } });
@@ -1100,10 +1099,10 @@
     // layout saved without the section (the UI tests) is on; an ignored app's time is gone, and Clear deletes the rest
     if (path.startsWith('/api/computer-time')) {
       const c = await config(), s = c.computerTime || { enabled: true };
-      if (path === '/api/computer-time/clear' && method === 'POST') { computerTimeCleared = true; return json({ ok: true }); }
-      const bare = (x) => String(x).trim().replace(/^"+|"+$/g, '').trim().replace(/^.*\\/, '').replace(/\.exe$/i, '').trim().toLowerCase(); // as ComputerTimeConfig.Name
+      if (path === '/api/computer-time/clear' && method === 'POST') { store.set('pb-demo-computer-time-cleared', true); return json({ ok: true }); } // stored: the panel and Settings are two pages
+      const bare = (x) => String(x).trim().replace(/^"+|"+$/g, '').trim().replace(/^.*\\/, '').replace(/(\.exe\s*)+$/i, '').trim().toLowerCase(); // as ComputerTimeConfig.Name
       const ignored = (s.ignore || []).map(bare);
-      const minutes = computerTimeCleared ? [] : [['Visual Studio Code', 'Code', [190, 221, 64, 0, 205, 178, 126]], ['Google Chrome', 'chrome', [75, 88, 102, 46, 61, 93, 58]],
+      const minutes = store.get('pb-demo-computer-time-cleared', false) ? [] : [['Visual Studio Code', 'Code', [190, 221, 64, 0, 205, 178, 126]], ['Google Chrome', 'chrome', [75, 88, 102, 46, 61, 93, 58]],
         ['Slack', 'slack', [34, 41, 0, 0, 38, 29, 17]], ['Spotify', 'Spotify', [12, 9, 25, 31, 8, 14, 11]], ['Hades II', 'Hades2', [0, 0, 96, 142, 0, 45, 0]],
         ['Figma', 'Figma', [22, 0, 0, 0, 47, 18, 9]], ['Windows Explorer', 'explorer', [6, 8, 3, 2, 5, 7, 4]]]
         .filter(([name, process]) => !ignored.includes(bare(name)) && !ignored.includes(process.toLowerCase()));
@@ -1618,7 +1617,7 @@
   }
 
   window.PhoneBoxDemo = { emit, ask,
-    reset() { localStorage.removeItem('pb-demo-config'); store.set('pb-demo-version', cfgVersion() + 1); },
+    reset() { localStorage.removeItem('pb-demo-config'); localStorage.removeItem('pb-demo-computer-time-cleared'); store.set('pb-demo-version', cfgVersion() + 1); },
     // the agent restarted: PushStore keeps events in memory only, so its counter and backlog start over
     restart() { seq = 0; events.length = 0; } };
 })();

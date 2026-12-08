@@ -149,6 +149,34 @@ test('Settings: times that cannot be read are not "nothing recorded", and can st
   await expect(page.locator('#computerTimeClear')).toBeEnabled();
 });
 
+test('Settings: a focused app keeps the focus when the times change, and a list asked for before Clear does not come back', async ({ page }) => {
+  await open(page, config(), '/settings/#s/data/computerTime');
+  const apps = page.locator('#computerTimeApps button');
+  await expect(apps.first()).toBeVisible();
+  await page.evaluate(() => {
+    const real = window.fetch;
+    window.ctList = [{ name: 'Edge', sec: 600 }, { name: 'Discord', sec: 120 }];
+    window.fetch = async (...a) => {
+      if (!String(a[0]).includes('/api/computer-time/apps')) return real(...a);
+      const body = JSON.stringify({ apps: window.ctList });
+      if (window.ctHold) await new Promise((r) => { window.ctRelease = r; window.ctHold = false; });
+      return new Response(body, { status: 200 });
+    };
+  });
+  await apps.filter({ hasText: 'Discord' }).focus();
+  await page.evaluate(() => { window.ctList = [{ name: 'Edge', sec: 600 }, { name: 'Discord', sec: 180 }]; });
+  await expect(apps.filter({ hasText: 'Discord' })).toContainText('3 min');
+  await expect(apps.filter({ hasText: 'Discord' })).toBeFocused();
+  await page.evaluate(() => { window.ctHold = true; });
+  await page.waitForFunction(() => window.ctRelease);
+  await page.evaluate(() => { window.ctList = []; });
+  page.once('dialog', (d) => d.accept());
+  await page.locator('#computerTimeClear').click();
+  await expect(page.locator('#computerTimeApps')).toHaveText('Nothing recorded yet');
+  // at once after the old answer: the next look would hide an old list that came back
+  expect(await page.evaluate(async () => { window.ctRelease(); await new Promise((r) => setTimeout(r, 50)); return document.getElementById('computerTimeApps').textContent; })).toBe('Nothing recorded yet');
+});
+
 test('Settings saved before this feature open with it off', async ({ page }) => {
   const old = config();
   delete old.computerTime;

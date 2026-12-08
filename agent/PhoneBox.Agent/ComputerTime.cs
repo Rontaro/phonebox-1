@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Runtime.InteropServices;
 using System.Text.Json;
+using System.Text.Json.Serialization;
 
 namespace PhoneBox.Agent;
 
@@ -9,6 +10,8 @@ public sealed class ComputerTimeConfig
 {
     public const int DefaultIdleMin = 5, MaxIdleMin = 60, MaxIgnored = 100, MaxName = 100;
 
+    /// <summary>Only a JSON true records: a malformed value is off, and never keeps an earlier "on" running.</summary>
+    [JsonConverter(typeof(OptInBoolJsonConverter))]
     public bool Enabled { get; set; }
     /// <summary>Minutes without the keyboard or the mouse after which the time stops counting (1..60).</summary>
     public int IdleMin { get; set; } = DefaultIdleMin;
@@ -37,7 +40,8 @@ public sealed class ComputerTimeConfig
     {
         var s = (text ?? "").Trim().Trim('"').Trim();
         s = s[(s.LastIndexOf('\\') + 1)..];
-        return s.EndsWith(".exe", StringComparison.OrdinalIgnoreCase) ? s[..^4].Trim() : s;
+        while (s.EndsWith(".exe", StringComparison.OrdinalIgnoreCase)) s = s[..^4].Trim(); // all of them: a saved name is cleaned again when it is read
+        return s;
     }
 
     public bool Ignores(string process, string title) =>
@@ -251,8 +255,8 @@ public sealed class ComputerTime : BackgroundService
                 var apps = new Dictionary<FrontApp, double>();
                 foreach (var process in day.Value.EnumerateObject())
                     foreach (var a in process.Value.EnumerateObject())
-                        // 25 hours: the day daylight saving ends
-                        if (process.Name.Length > 0 && a.Name.Length > 0 && a.Value.TryGetDouble(out var sec) && sec is > 0 and <= 25 * 3600)
+                        // a day can be longer than 24 hours (a clock set back), never longer than everything that is kept
+                        if (process.Name.Length > 0 && a.Name.Length > 0 && a.Value.TryGetDouble(out var sec) && sec is > 0 and <= KeepDays * 24 * 3600)
                             apps[new(process.Name, a.Name)] = sec;
                 if (apps.Count > 0) _days[d] = apps;
             }
