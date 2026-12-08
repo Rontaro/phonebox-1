@@ -302,8 +302,9 @@ public sealed class ComputerTime : BackgroundService
 
     private static FrontApp? FrontNow()
     {
-        // the lock screen, for the moment before the session says it is locked
-        if (FrontWindow.CurrentApp() is not { } front || front.Process.Equals("LockApp", StringComparison.OrdinalIgnoreCase)) return null;
+        // LockApp: the lock screen, for the moment before the session says it is locked. PickerHost: Windows' own window for
+        // choosing a file, which is no app to the person using it
+        if (FrontWindow.CurrentApp() is not { } front || front.Process.ToLowerInvariant() is "lockapp" or "pickerhost") return null;
         if (_named is { } n && n.Pid == front.Pid && n.App.Process == front.Process) return n.App;
         var app = new FrontApp(front.Process, ProcessMonitor.Title((int)front.Pid, front.Process));
         _named = (front.Pid, app);

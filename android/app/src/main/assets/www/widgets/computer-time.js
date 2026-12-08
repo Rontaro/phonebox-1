@@ -8,10 +8,10 @@ import { every } from './helpers.js';
 // switches between today and the last 7 days.
 
 const pad = (n) => String(n).padStart(2, '0');
-/** "3 h 20 min"; hours go past 24, since a week's total is read in hours. */
+/** "3 h 20 min", and "< 1 min" for a few seconds; hours go past 24, since a week's total is read in hours. */
 export function duration(sec) {
   const m = Math.floor(sec / 60);
-  return m < 60 ? t('time.min', { m }) : t('time.hMin', { h: Math.floor(m / 60), m: m % 60 });
+  return m < 60 ? t('time.min', { m: m || sec <= 0 ? m : '< 1' }) : t('time.hMin', { h: Math.floor(m / 60), m: m % 60 });
 }
 const clock = (sec) => { const m = Math.floor(sec / 60); return `${Math.floor(m / 60)}:${pad(m % 60)}`; };
 const share = (sec, max) => Math.round((max > 0 ? sec / max : 0) * 1000) / 10 + '%';

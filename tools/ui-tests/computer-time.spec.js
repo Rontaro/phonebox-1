@@ -71,6 +71,16 @@ test('off, unsupported, empty and failing each say so instead of showing zeros',
   }
 });
 
+test('a few seconds are "< 1 min", and only no time at all is "0 min"', async ({ page }) => {
+  const apps = [{ name: 'Edge', sec: 60 }, { name: 'Discord', sec: 59 }];
+  await answer(page, { supported: true, enabled: true, today: { sec: 0, apps: [] }, week: { sec: 119, apps }, days: null });
+  await open(page, config());
+  await expect(w(page, '.cpt-total')).toHaveText('0 min');
+  await w(page, '.cpt-period').click();
+  await expect(w(page, '.cpt-total')).toHaveText('1 min');
+  await expect(w(page, '.cpt-time')).toHaveText(['1 min', '< 1 min']);
+});
+
 test('an app name is shown as text', async ({ page }) => {
   const apps = [{ name: '<img src=x onerror=alert(1)>', sec: 90 }];
   await answer(page, { supported: true, enabled: true, today: { sec: 90, apps }, week: { sec: 90, apps }, days: null });

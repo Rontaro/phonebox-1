@@ -3951,7 +3951,7 @@ let computerTimeApps = [], computerTimeShown = '';
 function renderComputerTimeApps() {
   const ignored = new Set((cfg?.computerTime?.ignore || []).map((x) => x.toLowerCase()));
   const apps = computerTimeApps.filter((a) => !ignored.has(a.name.toLowerCase()));
-  const time = (sec) => { const m = Math.floor(sec / 60); return m < 60 ? t('time.min', { m }) : t('time.hMin', { h: Math.floor(m / 60), m: m % 60 }); };
+  const time = (sec) => { const m = Math.floor(sec / 60); return m < 60 ? t('time.min', { m: m || sec <= 0 ? m : '< 1' }) : t('time.hMin', { h: Math.floor(m / 60), m: m % 60 }); };
   const key = JSON.stringify([apps.map((a) => [a.name, time(a.sec)]), t('s.computerTime.none')]);
   $('computerTimeClear').disabled = !computerTimeApps.length;
   if (key === computerTimeShown) return; // a list that did not change keeps its focus

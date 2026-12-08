@@ -411,8 +411,9 @@ chart of the last 7 days. Tap the period in its header to switch between today a
 until you turn it on in **Settings › General › Computer time** (Windows only for now; the phone can't turn it on). An
 app's time counts while its window is in front and the computer is in use: not while it is locked or asleep, and not
 after 5 minutes without the keyboard or the mouse. Playing with a game controller or watching a video looks like that
-too, so raise that time (up to 60 minutes) if you do a lot of it. The times stay on the computer for 30 days. In Settings
-you can also choose apps to ignore and clear what was recorded. [PRIVACY.md](../PRIVACY.md) lists what is kept.
+too, so raise that time (up to 60 minutes) if you do a lot of it. Windows' own window for choosing a file is not counted.
+The times stay on the computer for 30 days. In Settings you can also choose apps to ignore and clear what was recorded.
+[PRIVACY.md](../PRIVACY.md) lists what is kept.
 
 ### Website status
 
