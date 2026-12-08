@@ -288,7 +288,8 @@ Last updated: 2026-11-26 (PhoneBox 0.9.30).
   total of each of those days (unless the chart is off) and the display names and times of that widget's top apps (5
   by default, at most 12); a panel other people in the room may see shows them too. The phone cannot turn the
   recording on. While it is off nothing is recorded and the phone gets nothing; what was recorded before stays on the
-  computer until its 30 days are over or you press **Clear recorded times** in Settings, which deletes the file.
+  computer until its 30 days are over or you press **Clear recorded times** in Settings, which deletes the file
+  (if another program is holding it, Settings says so and the agent tries again while it runs).
 - **The phone's own music in Now playing** (Android, off by default; **Phone bridge › Show the phone's music in Now
   playing**): while it is on, the app reads the title, artist, album, position and cover picture of the song another app
   is playing on the phone (Android's media sessions, which needs Notification access to PhoneBox) and shows it in the

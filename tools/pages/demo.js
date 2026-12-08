@@ -1101,11 +1101,12 @@
     if (path.startsWith('/api/computer-time')) {
       const c = await config(), s = c.computerTime || { enabled: true };
       if (path === '/api/computer-time/clear' && method === 'POST') { computerTimeCleared = true; return json({ ok: true }); }
-      const ignored = (s.ignore || []).map((x) => String(x).toLowerCase());
+      const bare = (x) => String(x).trim().replace(/^"+|"+$/g, '').trim().replace(/^.*\\/, '').replace(/\.exe$/i, '').trim().toLowerCase(); // as ComputerTimeConfig.Name
+      const ignored = (s.ignore || []).map(bare);
       const minutes = computerTimeCleared ? [] : [['Visual Studio Code', 'Code', [190, 221, 64, 0, 205, 178, 126]], ['Google Chrome', 'chrome', [75, 88, 102, 46, 61, 93, 58]],
         ['Slack', 'slack', [34, 41, 0, 0, 38, 29, 17]], ['Spotify', 'Spotify', [12, 9, 25, 31, 8, 14, 11]], ['Hades II', 'Hades2', [0, 0, 96, 142, 0, 45, 0]],
         ['Figma', 'Figma', [22, 0, 0, 0, 47, 18, 9]], ['Windows Explorer', 'explorer', [6, 8, 3, 2, 5, 7, 4]]]
-        .filter(([name, process]) => !ignored.includes(name.toLowerCase()) && !ignored.includes(process.toLowerCase()));
+        .filter(([name, process]) => !ignored.includes(bare(name)) && !ignored.includes(process.toLowerCase()));
       const sum = (from, count) => {
         const apps = minutes.map(([name, , days]) => ({ name, sec: 60 * days.slice(from).reduce((a, b) => a + b, 0) })).filter((a) => a.sec > 0).sort((a, b) => b.sec - a.sec);
         return { sec: apps.reduce((a, b) => a + b.sec, 0), apps: apps.slice(0, count) };

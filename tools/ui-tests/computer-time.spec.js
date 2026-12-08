@@ -138,6 +138,17 @@ test('Settings: a click on a recorded app ignores it, the list is saved, and Cle
   await expect(page.locator('#computerTimeClear')).toBeDisabled();
 });
 
+test('Settings: times that cannot be read are not "nothing recorded", and can still be cleared', async ({ page }) => {
+  await open(page, config(), '/settings/#s/data/computerTime');
+  await expect(page.locator('#computerTimeApps button').first()).toBeVisible();
+  await page.evaluate(() => {
+    const real = window.fetch;
+    window.fetch = (...a) => String(a[0]).includes('/api/computer-time/apps') ? Promise.resolve(new Response('{"error":"x"}', { status: 503 })) : real(...a);
+  });
+  await expect(page.locator('#computerTimeApps')).toHaveText('Unavailable'); // the old list does not stay either
+  await expect(page.locator('#computerTimeClear')).toBeEnabled();
+});
+
 test('Settings saved before this feature open with it off', async ({ page }) => {
   const old = config();
   delete old.computerTime;

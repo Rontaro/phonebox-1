@@ -898,7 +898,9 @@ app.MapGet("/api/computer-time", (string? widget, HttpRequest req, ComputerTime 
     var (status, body) = time.State(req.Headers["X-PhoneBox-Device"].ToString(), widget);
     return Results.Json(body, statusCode: status);
 });
-app.MapGet("/api/computer-time/apps", (ComputerTime time) => Results.Json(new { apps = time.Recorded() }));
+app.MapGet("/api/computer-time/apps", (ComputerTime time) => time.Recorded() is { } apps
+    ? Results.Json(new { apps })
+    : Results.Json(new { error = "The recorded times can't be read yet" }, statusCode: 503));
 app.MapPost("/api/computer-time/clear", (ComputerTime time) => time.Clear()
     ? Results.Json(new { ok = true })
     : Results.Json(new { error = "The recorded times could not be deleted from the disk yet; it tries again" }, statusCode: 503));

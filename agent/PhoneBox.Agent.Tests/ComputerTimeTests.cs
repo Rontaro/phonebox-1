@@ -207,7 +207,8 @@ public sealed class ComputerTimeTests : IDisposable
     [InlineData("{\"days\":{\"2026-12-08\":{\"chr")]
     [InlineData("[]")]
     [InlineData("{}")]
-    [InlineData("{\"days\":{\"2026-12-08\":{\"chrome\":\"x\"}},\"names\":{}}")]
+    [InlineData("{\"days\":{\"2026-12-08\":{\"chrome\":\"x\"}}}")]
+    [InlineData("{\"days\":{\"2026-12-08\":{\"chrome\":{\"Google Chrome\":\"x\"}}}}")]
     [InlineData("\0\0\0\0")]
     public void DamagedFile(string text)
     {
@@ -223,7 +224,7 @@ public sealed class ComputerTimeTests : IDisposable
     [Fact(DisplayName = "Impossible times in the file are left out")]
     public void ImpossibleTimes()
     {
-        File.WriteAllText(DataPath, "{\"days\":{\"2026-12-08\":{\"chrome\":60,\"a\":-5,\"b\":1e300},\"someday\":{\"c\":5}},\"names\":{\"chrome\":\"Google Chrome\"}}");
+        File.WriteAllText(DataPath, "{\"days\":{\"2026-12-08\":{\"chrome\":{\"Google Chrome\":60},\"a\":{\"A\":-5},\"b\":{\"B\":1e300}},\"someday\":{\"c\":{\"C\":5}}}}");
         var time = Start();
         time.Look();
         Assert.Equal([("Google Chrome", 60)], Apps(State(time), "week"));
@@ -233,9 +234,14 @@ public sealed class ComputerTimeTests : IDisposable
     public void HeldFile()
     {
         if (!OperatingSystem.IsWindows()) return; // only Windows refuses to open it
-        File.WriteAllText(DataPath, "{\"days\":{\"2026-12-08\":{\"chrome\":600}},\"names\":{\"chrome\":\"Google Chrome\"}}");
+        File.WriteAllText(DataPath, "{\"days\":{\"2026-12-08\":{\"chrome\":{\"Google Chrome\":600}}}}");
         var time = Start();
-        using (new FileStream(DataPath, FileMode.Open, FileAccess.Read, FileShare.None)) Use(time, TimeSpan.FromMinutes(2), Chrome);
+        using (new FileStream(DataPath, FileMode.Open, FileAccess.Read, FileShare.None))
+        {
+            Use(time, TimeSpan.FromMinutes(2), Chrome);
+            Assert.Equal(503, time.State(null, "p/t").Status); // unknown, not "nothing recorded"
+            Assert.Null(time.Recorded());
+        }
         Use(time, TimeSpan.FromMinutes(1), Chrome);
         Assert.Equal(660, Total(State(time)));
     }
@@ -257,6 +263,37 @@ public sealed class ComputerTimeTests : IDisposable
         Assert.DoesNotContain("hrome", File.ReadAllText(DataPath));
     }
 
+    [Fact(DisplayName = "Ignoring an app deletes it from the disk at the next look, not at the next minute's save")]
+    public void IgnoredGoesFromTheDiskAtOnce()
+    {
+        var time = Start();
+        Use(time, TimeSpan.FromMinutes(1), Bank);
+        Use(time, TimeSpan.FromSeconds(65), Chrome);
+        Assert.Contains("My Bank", File.ReadAllText(DataPath));
+        Configure(true, ["My Bank"]);
+        State(time); // the phone asks first: the deletion still reaches the disk
+        Pass(ComputerTime.Step);
+        time.Look();
+        Assert.DoesNotContain("My Bank", File.ReadAllText(DataPath));
+        Assert.Contains("Google Chrome", File.ReadAllText(DataPath));
+    }
+
+    [Fact(DisplayName = "Two programs with one process name stay two apps, and ignoring one leaves the other")]
+    public void SameProcessName()
+    {
+        var time = Start();
+        Use(time, TimeSpan.FromMinutes(2), new("launcher", "My Bank"));
+        Use(time, TimeSpan.FromMinutes(1), new("launcher", "Game"));
+        _idle = 400;
+        time.Look();
+        _idle = 0;
+        time = Restart();
+        time.Look();
+        Assert.Equal([("My Bank", 120), ("Game", 60)], Apps(State(time), "today"));
+        Configure(true, ["My Bank"]);
+        Assert.Equal([("Game", 60)], Apps(State(time), "today"));
+    }
+
     [Fact(DisplayName = "Days past 30 go, also while recording is off")]
     public void OldDaysGo()
     {
@@ -270,7 +307,7 @@ public sealed class ComputerTimeTests : IDisposable
         Assert.True(File.Exists(DataPath)); // off stops the recording, it does not delete
         Pass(TimeSpan.FromDays(1));
         time.Look();
-        Assert.Empty(time.Recorded());
+        Assert.Empty(time.Recorded()!);
         Assert.False(File.Exists(DataPath));
     }
 

@@ -81,11 +81,11 @@ public sealed class ComputerTime : BackgroundService
     internal Func<FrontApp?> Front { get; init; } = FrontNow;
 
     private readonly Lock _gate = new();
-    // day → process → seconds, and each process's display name
-    private readonly SortedDictionary<DateOnly, Dictionary<string, double>> _days = [];
-    private readonly Dictionary<string, string> _titles = new(StringComparer.OrdinalIgnoreCase);
+    // day → app → seconds. By both names: two programs can share a process name ("launcher"), and ignoring one leaves the other
+    private readonly SortedDictionary<DateOnly, Dictionary<FrontApp, double>> _days = [];
     private (TimeSpan At, FrontApp? App)? _last; // the last look; null when the time since then must not count
     private bool _loaded, _dirty;
+    private bool _saveNow; // something was deleted: it goes from the disk at the next look, not within SaveEvery
     private TimeSpan _savedAt;
 
     public ComputerTime(ConfigStore config, ILogger<ComputerTime> log)
@@ -136,13 +136,12 @@ public sealed class ComputerTime : BackgroundService
             if (inUse && _last is { App: { } was } last && at - last.At is var spent && spent > TimeSpan.Zero && spent <= MaxGap)
             {
                 var day = DateOnly.FromDateTime(now);
-                if (!_days.TryGetValue(day, out var apps)) _days[day] = apps = new(StringComparer.OrdinalIgnoreCase);
-                apps[was.Process] = apps.GetValueOrDefault(was.Process) + spent.TotalSeconds;
-                _titles[was.Process] = was.Title;
+                if (!_days.TryGetValue(day, out var apps)) _days[day] = apps = [];
+                apps[was] = apps.GetValueOrDefault(was) + spent.TotalSeconds;
                 _dirty = true;
             }
             _last = (at, app);
-            if (_dirty && (!inUse || at - _savedAt >= SaveEvery)) { _savedAt = at; Save(); }
+            if (_dirty && (_saveNow || !inUse || at - _savedAt >= SaveEvery)) { _savedAt = at; Save(); }
         }
     }
 
@@ -151,11 +150,11 @@ public sealed class ComputerTime : BackgroundService
     {
         // a day ahead can be real (a trip west); more is left over from a clock that was wrong
         foreach (var d in _days.Keys.Where(d => today.DayNumber - d.DayNumber >= KeepDays || d.DayNumber > today.DayNumber + 1).ToList())
-            _dirty |= _days.Remove(d);
-        foreach (var (process, title) in _titles.Where(t => c.Ignores(t.Key, t.Value)).ToList())
-            foreach (var apps in _days.Values) _dirty |= apps.Remove(process);
+            _dirty = _saveNow = _days.Remove(d);
+        foreach (var apps in _days.Values)
+            foreach (var a in apps.Keys.Where(a => c.Ignores(a.Process, a.Title)).ToList())
+                _dirty = _saveNow = apps.Remove(a);
         foreach (var d in _days.Where(d => d.Value.Count == 0).Select(d => d.Key).ToList()) _days.Remove(d);
-        foreach (var process in _titles.Keys.Where(p => !_days.Values.Any(a => a.ContainsKey(p))).ToList()) _titles.Remove(process);
         if (_last is { App: { } app } last && c.Ignores(app.Process, app.Title)) _last = (last.At, null);
     }
 
@@ -181,7 +180,9 @@ public sealed class ComputerTime : BackgroundService
         var today = DateOnly.FromDateTime(now);
         lock (_gate)
         {
-            if (_loaded && Plausible(now)) Tidy(cfg.ComputerTime, today); // an app ignored a moment ago is already gone
+            // not read yet, or another program holds the file: unknown is not "nothing recorded"
+            if (!_loaded) return (503, new { error = "the recorded times can't be read yet" });
+            if (Plausible(now)) Tidy(cfg.ComputerTime, today); // an app ignored a moment ago is already gone
             var week = Enumerable.Range(0, WeekDays).Select(i => today.AddDays(i - WeekDays + 1)).ToList();
             return (200, new
             {
@@ -195,16 +196,16 @@ public sealed class ComputerTime : BackgroundService
         }
     }
 
-    /// <summary>The recorded apps of all kept days, longest first, for Settings (where they can be ignored).</summary>
-    public IReadOnlyList<AppTime> Recorded()
+    /// <summary>The recorded apps of all kept days, longest first, for Settings (where they can be ignored); null while the file can't be read.</summary>
+    public IReadOnlyList<AppTime>? Recorded()
     {
-        lock (_gate) return Sum([.. _days.Keys], int.MaxValue).Apps;
+        lock (_gate) return Supported && !_loaded ? null : Sum([.. _days.Keys], int.MaxValue).Apps;
     }
 
     private Period Sum(IReadOnlyList<DateOnly> days, int count)
     {
         // by display name: the helper processes of one app are one app to the person using it
-        var apps = days.SelectMany(d => _days.GetValueOrDefault(d) ?? []).GroupBy(a => _titles.GetValueOrDefault(a.Key, a.Key), StringComparer.OrdinalIgnoreCase)
+        var apps = days.SelectMany(d => _days.GetValueOrDefault(d) ?? []).GroupBy(a => a.Key.Title, StringComparer.OrdinalIgnoreCase)
             .Select(g => (Name: g.Key, Sec: g.Sum(a => a.Value))).OrderByDescending(a => a.Sec).ThenBy(a => a.Name, StringComparer.OrdinalIgnoreCase).ToList();
         return new((long)apps.Sum(a => a.Sec), apps.Take(count).Select(a => new AppTime(a.Name, (long)a.Sec)).ToList());
     }
@@ -215,9 +216,8 @@ public sealed class ComputerTime : BackgroundService
         lock (_gate)
         {
             _days.Clear();
-            _titles.Clear();
             _last = null;
-            _loaded = _dirty = true; // also when the file could not be read: there is nothing to keep of it
+            _loaded = _dirty = _saveNow = true; // also when the file could not be read: there is nothing to keep of it
             return Save();
         }
     }
@@ -248,22 +248,20 @@ public sealed class ComputerTime : BackgroundService
             foreach (var day in doc.RootElement.GetProperty("days").EnumerateObject())
             {
                 if (!DateOnly.TryParseExact(day.Name, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var d)) continue;
-                var apps = new Dictionary<string, double>(StringComparer.OrdinalIgnoreCase);
-                foreach (var a in day.Value.EnumerateObject())
-                    // 25 hours: the day daylight saving ends
-                    if (a.Name.Length > 0 && a.Value.TryGetDouble(out var sec) && sec is > 0 and <= 25 * 3600) apps[a.Name] = sec;
+                var apps = new Dictionary<FrontApp, double>();
+                foreach (var process in day.Value.EnumerateObject())
+                    foreach (var a in process.Value.EnumerateObject())
+                        // 25 hours: the day daylight saving ends
+                        if (process.Name.Length > 0 && a.Name.Length > 0 && a.Value.TryGetDouble(out var sec) && sec is > 0 and <= 25 * 3600)
+                            apps[new(process.Name, a.Name)] = sec;
                 if (apps.Count > 0) _days[d] = apps;
             }
-            foreach (var t in doc.RootElement.GetProperty("names").EnumerateObject())
-                if (t.Value.GetString() is { Length: > 0 } title) _titles[t.Name] = title;
         }
         catch (Exception ex) when (ex is JsonException or InvalidOperationException or KeyNotFoundException)
         {
             _days.Clear();
-            _titles.Clear();
             _log.LogWarning("computer time: the recorded times are damaged and start over");
         }
-        foreach (var process in _days.Values.SelectMany(a => a.Keys)) _titles.TryAdd(process, process);
         return true;
     }
 
@@ -278,12 +276,13 @@ public sealed class ComputerTime : BackgroundService
             {
                 AppPaths.WriteAllTextPrivate(tmp, JsonSerializer.Serialize(new
                 {
-                    days = _days.ToDictionary(d => Key(d.Key), d => d.Value.ToDictionary(a => a.Key, a => Math.Round(a.Value))),
-                    names = _titles,
+                    // day → process name → display name → seconds
+                    days = _days.ToDictionary(d => Key(d.Key), d => d.Value.GroupBy(a => a.Key.Process)
+                        .ToDictionary(p => p.Key, p => p.ToDictionary(a => a.Key.Title, a => Math.Round(a.Value)))),
                 }));
                 File.Move(tmp, _path, overwrite: true);
             }
-            _dirty = false;
+            _dirty = _saveNow = false;
             return true;
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
