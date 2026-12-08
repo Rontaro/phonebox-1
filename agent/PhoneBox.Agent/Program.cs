@@ -1822,13 +1822,16 @@ public partial class Program
 
     internal const string UnknownPage = "Unknown page (save it once first)";
 
-    /// <summary>GET /api/wallpaper: the wallpaper, or a saved page's own picture; 404 when there is none.</summary>
+    /// <summary>GET /api/wallpaper: the wallpaper, or a saved page's own picture; 404 when there is none, 503 when there is
+    /// one that can't be read now (the settings page must not take it for none: Revert would delete it).</summary>
     internal static IResult WallpaperFile(WallpaperStore wallpaper, PagePictures pagePictures, ConfigStore cfg,
         HttpResponse res, string? v, string? page)
     {
-        var found = page is null ? wallpaper.Read()
-            : cfg.Get().Pages.Any(p => p.Id == page) ? pagePictures.Read(page) : null;
-        if (found is null) return Results.NotFound();
+        if (page is not null && !cfg.Get().Pages.Any(p => p.Id == page)) return Results.NotFound();
+        var found = page is null ? wallpaper.Read() : pagePictures.Read(page);
+        if (found is null)
+            return (page is null ? wallpaper.Exists() : pagePictures.Exists(page))
+                ? Results.StatusCode(StatusCodes.Status503ServiceUnavailable) : Results.NotFound();
         // kept for good only when these very bytes are the revision asked for (the revision is their hash): an upload
         // between the config and this request must not leave the new picture cached under the old revision's address
         res.Headers.CacheControl = v == WallpaperStore.ContentRevision(found.Value.Bytes).ToString(System.Globalization.CultureInfo.InvariantCulture)

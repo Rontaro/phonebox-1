@@ -19,6 +19,7 @@ async function open(page, hash, pictures) {
     const demoFetch = window.fetch;
     window.fetch = async (url, options = {}) => {
       const u = new URL(String(url), location.origin), id = u.searchParams.get('page') || '';
+      if (u.pathname === '/api/wallpaper' && window.unreadable) return new Response(null, { status: 503 });
       if (u.pathname === '/api/wallpaper')
         return pictures[id] ? new Response(new Blob([pictures[id]], { type: 'image/png' })) : new Response(null, { status: 404 });
       if (u.pathname !== '/api/settings/wallpaper') return demoFetch(url, options);
@@ -101,4 +102,27 @@ test('Revert pressed during an upload waits for it; after a save the new picture
   await page.locator('#revert').click();
   await expect(page.locator('#revert')).toBeDisabled();
   expect(await stored(page, 'bg')).toBe('new');
+});
+
+test('a picture chosen while Revert waits for an upload comes after the whole Revert', async ({ page }) => {
+  await open(page, '#pages', { bg: 'old' });
+  const input = page.locator('#pagePicRow input[type="file"]');
+  await page.evaluate(() => { cfg.pages[0].photoBg.dim = 60; changed(); window.hold = new Promise((go) => { window.release = go; }); });
+  await input.setInputFiles(file('new'));
+  await page.locator('#revert').click();
+  await input.setInputFiles(file('newer'));
+  await page.evaluate(() => { window.release(); window.hold = null; return picBusy; });
+  expect(await stored(page, 'bg')).toBe('newer');
+  expect(await zoom(page)).toBe(100);
+  await page.locator('#revert').click();
+  await expect(page.locator('#revert')).toBeDisabled();
+  expect(await stored(page, 'bg')).toBe('old');
+  expect(await zoom(page)).toBe(200);
+});
+
+test('an unreadable picture is not removed, as Revert could not bring it back', async ({ page }) => {
+  await open(page, '#general', { '': 'old' });
+  await page.evaluate(() => { window.unreadable = true; document.getElementById('wallpaperRemove').click(); return picBusy; });
+  expect(await stored(page, '')).toBe('old');
+  await expect(page.locator('#revert')).toBeDisabled();
 });

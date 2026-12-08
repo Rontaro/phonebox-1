@@ -77,7 +77,10 @@ public sealed class PagePictures(string? dir = null)
     /// <summary>The page picture's revision, or null when the page has none.</summary>
     public long? Revision(string? id) => For(id)?.Revision();
 
-    /// <summary>The page picture and its content type, or null when the page has none.</summary>
+    /// <summary>Whether the page has a picture, also one that can't be read now.</summary>
+    public bool Exists(string? id) => For(id)?.Exists() ?? false;
+
+    /// <summary>The page picture and its content type, or null when the page has none or it can't be read.</summary>
     public (byte[] Bytes, string ContentType)? Read(string? id) => For(id)?.Read();
 
     /// <returns>An error message, or null on success.</returns>

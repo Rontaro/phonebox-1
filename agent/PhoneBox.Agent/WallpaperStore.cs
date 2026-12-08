@@ -53,7 +53,10 @@ public sealed class WallpaperStore(string? dir = null, string name = "wallpaper"
 
     internal static long ContentRevision(byte[] bytes) => BitConverter.ToInt64(SHA256.HashData(bytes));
 
-    /// <summary>The picture and its content type, or null when none was uploaded.</summary>
+    /// <summary>Whether there is a picture, also one that can't be read now (held open by another program).</summary>
+    public bool Exists() { lock (_gate) return Current() is not null; }
+
+    /// <summary>The picture and its content type, or null when none was uploaded or it can't be read.</summary>
     public (byte[] Bytes, string ContentType)? Read()
     {
         lock (_gate)

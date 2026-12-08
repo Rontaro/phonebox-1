@@ -367,6 +367,13 @@ public sealed class PagePictureTests : IDisposable
         // without ?page= it is still the wallpaper, which this test never uploaded
         Assert.IsType<NotFound>(Program.WallpaperFile(wallpaper, store, cfg, new DefaultHttpContext().Response, null, null));
 
+        // a picture that is there but can't be read now is not "none"
+        Assert.Null(wallpaper.Save(Png));
+        foreach (var (path, page) in new[] { (Directory.GetFiles(_dir, "wallpaper.*", SearchOption.AllDirectories).Single(), (string?)null),
+            (Directory.GetFiles(_dir, "music.*", SearchOption.AllDirectories).Single(), "music") })
+            using (new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.None))
+                Assert.Equal(503, Assert.IsType<StatusCodeHttpResult>(Program.WallpaperFile(wallpaper, store, cfg, new DefaultHttpContext().Response, null, page)).StatusCode);
+
         // read by the phone over Wi-Fi; uploading and removing stay on this computer
         Assert.True(Lan.AllowedOverLan(new PathString("/api/wallpaper")));
         Assert.False(Lan.AllowedOverLan(new PathString("/api/settings/wallpaper")));
