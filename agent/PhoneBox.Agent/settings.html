@@ -1652,7 +1652,7 @@ let saved = '';        // last saved JSON (dirty check)
 // the pictures replaced or removed since the settings were last loaded: page id ('' for the wallpaper) -> the picture it
 // had, or null. They are saved at once, so Revert has to send them back.
 const picsBefore = new Map();
-let picBusy = Promise.resolve(); // picture changes run one at a time; Save and Revert wait for them
+let picBusy = Promise.resolve(); // picture changes, Save and Revert run one at a time
 const pagePics = new Map(); // page id -> { url, shown, refresh }: a page's own picture, for the preview and the thumbnail
 let cfgVersion = null; // version of the settings file this page loaded; a save over a newer one is refused
 let spotifyOpen = false; // the Spotify connection section stays open across the re-render a save does
@@ -5946,7 +5946,9 @@ function save() {
   if (saving) return saving;
   const btn = $('save');
   btn.classList.add('busy'); btn.setAttribute('aria-busy', 'true');
-  saving = doSave().finally(() => {
+  // in the pictures' queue until the settings are read again: a picture change moves the settings version, and a Revert
+  // in between would be half undone by that read
+  saving = queuePicture(doSave).finally(() => {
     saving = null;
     btn.classList.remove('busy'); btn.removeAttribute('aria-busy');
   });
@@ -5959,7 +5961,6 @@ async function doSave() {
   if (badRow) { toast(t('s.mqtt.subBad'), true); badRow.reportValidity(); return false; }
   const badAction = $('mqttActions').querySelector('[aria-invalid="true"]');
   if (badAction) { toast(t('s.mqtt.actionBad'), true); badAction.reportValidity(); return false; }
-  await picBusy; // it moves the settings version
   const headers = { 'Content-Type': 'application/json' };
   if (cfgVersion) headers['X-Config-Version'] = cfgVersion;
   let r;

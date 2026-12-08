@@ -126,3 +126,24 @@ test('an unreadable picture is not removed, as Revert could not bring it back', 
   expect(await stored(page, '')).toBe('old');
   await expect(page.locator('#revert')).toBeDisabled();
 });
+
+test('Revert pressed while a save reads the settings again leaves the saved picture and crop together', async ({ page }) => {
+  await open(page, '#pages', { bg: 'old' });
+  await page.locator('#pagePicRow input[type="file"]').setInputFiles(file('new'));
+  await expect.poll(() => zoom(page)).toBe(100);
+  await page.evaluate(() => {
+    const go = new Promise((r) => { window.release = r; }), before = window.fetch;
+    window.fetch = async (url, options) => {
+      const res = await before(url, options);
+      if (String(url) === '/api/settings' && !options?.method) { window.reading = true; await go; }
+      return res;
+    };
+  });
+  await page.locator('#save').click();
+  await expect.poll(() => page.evaluate(() => !!window.reading)).toBe(true);
+  await page.locator('#revert').click();
+  await page.evaluate(async () => { await new Promise((r) => setTimeout(r, 100)); window.release(); await saving; await picBusy; });
+  expect(await stored(page, 'bg')).toBe('new');
+  expect(await zoom(page)).toBe(100);
+  await expect(page.locator('#revert')).toBeDisabled();
+});
