@@ -40,8 +40,10 @@ public sealed class ComputerTimeConfig
     {
         var s = (text ?? "").Trim().Trim('"').Trim();
         s = s[(s.LastIndexOf('\\') + 1)..];
-        while (s.EndsWith(".exe", StringComparison.OrdinalIgnoreCase)) s = s[..^4].Trim(); // all of them: a saved name is cleaned again when it is read
-        return s;
+        // all of them, since a saved name is cleaned again when it is read; one copy at the end, whatever the input's length
+        var end = s.Length;
+        while (s.AsSpan(0, end).EndsWith(".exe", StringComparison.OrdinalIgnoreCase)) end = s.AsSpan(0, end - 4).TrimEnd().Length;
+        return s[..end];
     }
 
     public bool Ignores(string process, string title) =>

@@ -384,6 +384,9 @@ public sealed class ComputerTimeTests : IDisposable
         // cleaned again at every read: the same name each time, so it is still ignored after a restart
         var twice = ComputerTimeConfig.Normalized(ComputerTimeConfig.Normalized(new() { Ignore = ["Tool.exe.exe"] }));
         Assert.True(twice.Ignores("worker", "Tool.exe.exe"));
+        Assert.Equal(["Tool"], ComputerTimeConfig.Normalized(new() { Ignore = ["Tool.exe .EXE", ".exe"] }).Ignore);
+        Assert.NotNull(ComputerTimeConfig.Invalid(new() { Ignore = ["x" + string.Concat(Enumerable.Repeat(".exe", 65536)) + "y"] }));
+        Assert.Null(ComputerTimeConfig.Invalid(new() { Ignore = [string.Concat(Enumerable.Repeat(".exe", 65536))] })); // nothing left: no name at all
         foreach (var bad in new[] { "0", "\"true\"", "null", "{}" })
             Assert.False(JsonSerializer.Deserialize<ComputerTimeConfig>($"{{\"enabled\":{bad}}}", JsonSerializerOptions.Web)!.Enabled);
         Assert.True(JsonSerializer.Deserialize<ComputerTimeConfig>("{\"enabled\":true}", JsonSerializerOptions.Web)!.Enabled);
