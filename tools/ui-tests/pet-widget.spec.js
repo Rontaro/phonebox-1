@@ -19,9 +19,9 @@ test('draws small and large without errors, in the colours of its options', asyn
   page.on('pageerror', (e) => errors.push(String(e)));
   page.on('console', (m) => {
     if (m.type() !== 'error') return;
-    // The panel's default demo also asks the public weather API; a shared CI runner can get a 429 there.
+    // The panel's default demo also asks the public weather API; a shared CI runner can get a 429 there, or not reach it.
     // That is outside this pet-widget test, so do not fail this test on that one external response.
-    const externalRateLimit = /429 \(Too Many Requests\)/.test(m.text()) && m.location().url.includes('api.open-meteo.com');
+    const externalRateLimit = /429 \(Too Many Requests\)|net::ERR_/.test(m.text()) && m.location().url.includes('api.open-meteo.com');
     if (!externalRateLimit) errors.push(m.text());
   });
   await layout(page, [{ id: 'p', title: 'P', enabled: true, widgets: [

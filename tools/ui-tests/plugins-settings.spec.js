@@ -465,9 +465,9 @@ test('a placed plugin widget whose plugin is not announced to the phone says so,
   page.on('pageerror', (e) => errors.push(String(e)));
   page.on('console', (m) => {
     if (m.type() !== 'error') return;
-    // The panel's default demo also asks public APIs (the weather one, for example); a shared CI runner can get a 429 there.
+    // The panel's default demo also asks public APIs (the weather one, for example); a shared CI runner can get a 429 there, or not reach it.
     // That is outside this test, so do not fail it on that one external response (as pet-widget.spec.js does).
-    const externalRateLimit = /429 \(Too Many Requests\)/.test(m.text()) && !/^https?:\/\/(127\.0\.0\.1|localhost)[:/]/.test(m.location().url); // any outside host, not the demo site itself
+    const externalRateLimit = /429 \(Too Many Requests\)|net::ERR_/.test(m.text()) && !/^https?:\/\/(127\.0\.0\.1|localhost)[:/]/.test(m.location().url); // any outside host, not the demo site itself
     if (!externalRateLimit) errors.push(m.text());
   });
   await page.goto('/panel/');
