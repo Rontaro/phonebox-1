@@ -147,7 +147,9 @@ function fitClockLines(box, date, wx) {
  */
 function fitClockStatus(status) {
   const bat = status.children[3]; // renderStatus: the dot, the name, then "·" and the battery
-  if (status.scrollWidth > status.clientWidth + 1 && bat && !bat.className && status.children[2]?.classList.contains('sep')) {
+  // by its last part's own edges: scrollWidth and clientWidth are rounded, and hid a part cut by up to two pixels
+  const line = status.getBoundingClientRect(), last = status.lastElementChild?.getBoundingClientRect();
+  if (last && (last.right > line.right + 0.5 || last.left < line.left - 0.5) && bat && !bat.className && status.children[2]?.classList.contains('sep')) {
     status.children[2].remove();
     bat.remove();
   }

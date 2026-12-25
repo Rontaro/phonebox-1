@@ -208,9 +208,12 @@ public sealed class ZcodeAndMiniMaxCodeSessionTests : IDisposable
         File.SetUnixFileMode(path, readable ? UnixFileMode.UserRead | UnixFileMode.UserWrite : UnixFileMode.None);
     }
 
+    [System.Runtime.InteropServices.DllImport("libc")] private static extern uint geteuid();
+
     [Fact]
     public void AnUnreadableModelFileKeepsTheMiniMaxCodeRow()
     {
+        if (!OperatingSystem.IsWindows() && geteuid() == 0) return; // root reads any file
         var now = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
         var dir = MiniMaxSessionDir();
         Write(Path.Combine(dir, "manifest.json"),

@@ -136,7 +136,9 @@ public sealed class LinuxIconTests : IDisposable
     public void AnSvgBecomesASixtyFourPixelPng()
     {
         if (OperatingSystem.IsWindows()) return; // Unix paths
-        if (!OperatingSystem.IsLinux() || (Sh.Which("rsvg-convert") ?? Sh.Which("magick") ?? Sh.Which("convert")) is null) return; // no converter here
+        if (!OperatingSystem.IsLinux() || (Sh.Which("rsvg-convert") ?? Sh.Which("magick") ?? Sh.Which("convert")) is not { } tool) return; // no converter here
+        // an ImageMagick that hands SVGs over to rsvg-convert can't draw them without it
+        if (Sh.Which("rsvg-convert") is null && Sh.Run(tool, "-list", "delegate")?.Contains("rsvg-convert") == true) return;
         var png = UnixProc.RasterizeSvg(Put("b.svg", Svg), Sh.Which);
         Assert.NotNull(png);
         Assert.Equal(new byte[] { 0x89, (byte)'P', (byte)'N', (byte)'G' }, png![..4]);

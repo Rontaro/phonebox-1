@@ -199,9 +199,12 @@ public sealed class CommandCodeSessionTests : IDisposable
         Assert.Equal(2, _monitor.ReadCommandCode(ProjectsRoot()).Count());
     }
 
+    [System.Runtime.InteropServices.DllImport("libc")] private static extern uint geteuid();
+
     [Fact]
     public void AnUnreadableMetadataFileDoesNotDropTheRow()
     {
+        if (!OperatingSystem.IsWindows() && geteuid() == 0) return; // root reads any file
         var now = DateTimeOffset.UtcNow.ToString("yyyy-MM-ddTHH:mm:ss.fffZ");
         var path = Transcript("51b466ee-9e53-4d43-bf8a-98c094de2341", "/work/phonebox", now);
         var meta = Path.Combine(Path.GetDirectoryName(path)!, "51b466ee-9e53-4d43-bf8a-98c094de2341.meta.json");
