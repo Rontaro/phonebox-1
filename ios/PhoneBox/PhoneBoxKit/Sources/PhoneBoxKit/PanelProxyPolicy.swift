@@ -21,6 +21,7 @@ public enum PanelProxyPolicy {
         "/api/shortcuts/icon",
         "/api/steam/cover",
         "/api/wallpaper",
+        "/api/widget-asset",
     ]
 
     /// The largest request body the panel may send, in bytes.

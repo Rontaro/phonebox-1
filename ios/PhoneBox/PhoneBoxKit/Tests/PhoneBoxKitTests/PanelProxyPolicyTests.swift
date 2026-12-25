@@ -38,6 +38,10 @@ final class PanelProxyPolicyTests: XCTestCase {
             PanelProxyPolicy.agentRequest(method: "GET", pathAndQuery: "/agent/api/art?rev=4", hasPanelHeader: false),
             "/api/art?rev=4"
         )
+        XCTAssertEqual( // a Custom HTML widget's own picture (#1777)
+            PanelProxyPolicy.agentRequest(method: "GET", pathAndQuery: "/agent/api/widget-asset?page=a&widget=b&h=c", hasPanelHeader: false),
+            "/api/widget-asset?page=a&widget=b&h=c"
+        )
         XCTAssertNil(
             PanelProxyPolicy.agentRequest(method: "GET", pathAndQuery: "/agent/api/procs/icon?name=steam", hasPanelHeader: false),
             "process icons need the panel header"

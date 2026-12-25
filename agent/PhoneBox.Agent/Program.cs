@@ -130,6 +130,7 @@ builder.Services.AddSingleton(_ => new FontStore(configDir));
 // installed plugins (#40, stage 1): <config dir>/plugins, approvals in config.json; a bad folder never stops the agent
 builder.Services.AddSingleton(sp => new PluginStore(configDir, sp.GetRequiredService<ConfigStore>(), sp.GetRequiredService<ILogger<PluginStore>>()));
 builder.Services.AddSingleton(_ => new PagePictures(Path.Combine(configDir, "page-pictures")));
+builder.Services.AddSingleton(_ => new WidgetAssets(Path.Combine(configDir, "widget-assets")));
 builder.Services.AddSingleton<PairingCodes>();
 // The iOS app's cable link: usbmuxd reaches the app's loopback relay, and each authenticated pipe carries the
 // panel's TLS to the Wi-Fi listener above (see IosUsbBridge). It starts on its own and is quiet without an iPhone.
@@ -673,7 +674,7 @@ app.MapGet("/api/settings/file", (HttpRequest req, ConfigStore cfg) =>
     });
 });
 
-app.MapPut("/api/settings", async (HttpRequest req, ConfigStore cfg, ControlDeck deck, PhotoFrame photos, CameraFeeds cameras, BambuCamera bambuCameras, ShortcutIconUploads icons, OutputIcons outputIcons, PagePictures pagePictures, ILogger<Program> log, CancellationToken ct) =>
+app.MapPut("/api/settings", async (HttpRequest req, ConfigStore cfg, ControlDeck deck, PhotoFrame photos, CameraFeeds cameras, BambuCamera bambuCameras, ShortcutIconUploads icons, OutputIcons outputIcons, PagePictures pagePictures, WidgetAssets widgetAssets, ILogger<Program> log, CancellationToken ct) =>
 {
     if (req.ContentType?.StartsWith("application/json") != true) return Results.StatusCode(415);
     using var r = new StreamReader(req.Body);
@@ -722,6 +723,7 @@ app.MapPut("/api/settings", async (HttpRequest req, ConfigStore cfg, ControlDeck
             pagePictures.SettingsSaved(pagesBefore,
                 (proposed?.Pages ?? []).Where(p => p is not null).Select(p => ConfigStore.ExplicitPageId(p.Id)).Where(id => id != ""),
                 () => cfg.Get().Pages.Select(p => p.Id));
+            widgetAssets.Cleanup(cfg.Get());
         }
     }
     if (err == ConfigStore.Conflict) return Results.Json(new { error = err }, statusCode: StatusCodes.Status409Conflict);
@@ -2180,6 +2182,16 @@ app.MapDelete("/api/settings/wallpaper", (HttpRequest req, ConfigStore cfg, Wall
             : Results.Json(new { error, version = cfg.VersionText }, statusCode: StatusCodes.Status409Conflict);
     }
 });
+
+// A Custom HTML widget's own pictures (#1777): read by its frame on the phone, listed, uploaded and removed only on this
+// computer. An address holds the picture's hash, so the phone downloads each one once.
+app.MapGet(WidgetAssets.Route, (WidgetAssets assets, ConfigStore cfg, HttpResponse res, string? page, string? widget, string? h) =>
+    WidgetAssets.Serve(assets, cfg, res, page, widget, h));
+app.MapGet("/api/settings/widget-assets", (WidgetAssets assets, string? page, string? widget) => Results.Json(new { assets = assets.List(page, widget) }));
+app.MapPost("/api/settings/widget-assets", (HttpRequest req, WidgetAssets assets, ConfigStore cfg, string? page, string? widget) =>
+    WidgetAssets.UploadAsync(assets, cfg, req.Body, page, widget));
+app.MapDelete("/api/settings/widget-assets", (WidgetAssets assets, string? page, string? widget, string? h) =>
+    assets.Remove(page, widget, h) is { } error ? Results.Json(new { error }, statusCode: StatusCodes.Status409Conflict) : Results.Ok(new { }));
 
 // Phones that have talked to this agent, with their settings (Settings › Phones).
 app.MapGet("/api/phones", (ConfigStore cfg) =>

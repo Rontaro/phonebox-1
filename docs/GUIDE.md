@@ -595,6 +595,18 @@ as `pan-y` or `none`, or call `preventDefault()` on its touch events.
 [WATCH-NOTIFICATIONS.md](WATCH-NOTIFICATIONS.md) has a ready-made example: notifications shown full screen like on a
 smartwatch, from a pushed value.
 
+**Pictures** in the widget's settings holds JPEG, PNG or WEBP files (up to 1 MB each, 1000 and 32 MB per widget) for your
+HTML. **Copy** gives a picture's address, to use as it is: `<img src="/agent/api/widget-asset?page=home&widget=html&h=...">`.
+The address holds the picture's SHA-256, so it always shows the same picture: another picture has another address. The
+Android app keeps the pictures it loaded (up to 64 MB, in the app's cache) and does not download them again when it starts;
+the iPhone app downloads them again. An older app can't show them, and neither can the panel in a browser: the agent
+refuses what a widget's sandboxed page asks for there. In a Smart Stack, the cards share the stack's pictures. They are deleted with the widget, and
+moving it to another page starts an empty list. A script on this computer can upload one too, and gets its `hash` and `url`:
+
+```sh
+curl --data-binary @cat.webp "http://127.0.0.1:8765/api/settings/widget-assets?page=home&widget=html"
+```
+
 ### Numbers for a shortcut
 
 A seek bar, a volume slider or a page number needs a number, not just a tap. Give a shortcut a range in its settings

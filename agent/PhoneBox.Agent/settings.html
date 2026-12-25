@@ -2139,6 +2139,7 @@ codex</pre>
 <script src="../panel/locale-zz-isp.js"></script>
 <script src="../panel/locale-zz-computertime.js"></script>
 <script src="../panel/locale-zz-pagepicture.js"></script>
+<script src="../panel/locale-zz-widgetpictures.js"></script>
 <script src="../panel/locale-zz-changelog.js"></script>
 <script src="../panel/locale-zz-ghstars.js"></script>
 <script src="../panel/locale-zz-hermes.js"></script>
@@ -3849,8 +3850,52 @@ function renderInspector() {
       ...(widgetTab === 'appearance'
         ? [appearanceEditor(w, () => [cfg.display?.appearance, p.appearance], t('s.js.widgetAppearance'), true)]
         : [...d.options.filter((o) => optionShown(w, d, o)).flatMap((o) => [...(o.section ? [h('h4', { class: 'opt-section' }, o.section)] : []), optionField(w, o)]),
+          ...(w.type === 'html' ? [widgetPictures(p.id, w.id)] : []),
           h('div', { class: 'row', style: { gap: '8px' } }, num('x', t('s.js.col'), 0, gridCols() - 1), num('y', t('s.js.row'), 0, gridRows() - 1),
             num('w', t('s.js.width'), d.minW, gridCols()), num('h', t('s.js.height'), d.minH, gridRows()))])))
+}
+
+// The pictures of a Custom HTML widget (#1777), or of a Smart Stack with such a card: uploaded and removed at once, not
+// with Save. An address holds the picture's hash, so it never shows another one and the phone downloads it once.
+function widgetPictures(page, widget) {
+  let known = false;
+  try { known = !!widget && (JSON.parse(saved || '{}').pages || []).some((p) => p.id === page && (p.widgets || []).some((w) => w.id === widget
+    && (w.type === 'html' || (w.type === 'stack' && stackCards(w).some((c) => c.type === 'html'))))); } catch (_) {}
+  const title = h('h4', { class: 'opt-section' }, t('s.html.pictures'));
+  if (!known) return h('div', { class: 'widget-pics' }, title, h('p', { class: 'hint' }, t('s.html.picturesSaveFirst')));
+  const api = `/api/settings/widget-assets?page=${encodeURIComponent(page)}&widget=${encodeURIComponent(widget)}`;
+  const list = h('div', { class: 'widget-pics-list' });
+  const call = async (url, options) => {
+    const res = await fetch(url, options);
+    const j = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(j.error || t('s.k.uploadFailed'));
+    return j;
+  };
+  const load = async () => {
+    let assets;
+    try { assets = (await call(api, { cache: 'no-store' })).assets || []; } catch (err) { toast(err.message, true); return; }
+    list.replaceChildren(...assets.map((a) => h('div', { class: 'row widget-pic', style: { gap: '10px', alignItems: 'center', marginTop: '6px' } },
+      h('img', { src: a.url, alt: '', loading: 'lazy', style: { width: '40px', height: '40px', objectFit: 'contain', flex: 'none' } }),
+      h('span', { class: 'hint', style: { flex: '1', margin: 0 } }, `${a.hash.slice(0, 8)} · ${Math.max(1, Math.round(a.size / 1024))} KB`),
+      h('button', { class: 'btn sm', type: 'button', 'aria-label': t('s.plugins.copyAddress'), onclick: async (e) => {
+        const b = e.currentTarget;
+        try { await navigator.clipboard.writeText(a.url); b.textContent = t('s.plugins.copied'); } catch (_) { b.textContent = t('s.plugins.copyFailed'); }
+      } }, t('s.plugins.copy')),
+      h('button', { class: 'btn sm', type: 'button', onclick: async () => {
+        try { await call(api + '&h=' + a.hash, { method: 'DELETE' }); } catch (err) { toast(err.message, true); }
+        load();
+      } }, t('s.k.remove')))));
+  };
+  const file = h('input', { type: 'file', multiple: true, accept: '.jpg,.jpeg,.png,.webp,image/jpeg,image/png,image/webp', style: { display: 'none' }, onchange: async (e) => {
+    const files = [...e.target.files];
+    e.target.value = '';
+    // one after the other; one that is refused does not stop the rest
+    for (const f of files) try { await call(api, { method: 'POST', body: f }); } catch (err) { toast(`${f.name}: ${err.message}`, true); }
+    load();
+  } });
+  load();
+  return h('div', { class: 'widget-pics' }, title, h('p', { class: 'hint' }, t('s.html.picturesHint')),
+    file, h('button', { class: 'btn sm', type: 'button', onclick: () => file.click() }, t('s.display.wallpaperUpload')), list);
 }
 
 /** Card types that can ask a Smart Stack for attention (#1491). */
@@ -4008,7 +4053,8 @@ function renderStackWidgetsOption(w, o) {
                 save(false);
               }, { parent: w, cardId: item.id, option: o }),
             ])
-          : [h('p', { class: 'hint', style: { margin: '2px 0 0', fontSize: '12px' } }, tc('This widget has no additional settings.'))])
+          : [h('p', { class: 'hint', style: { margin: '2px 0 0', fontSize: '12px' } }, tc('This widget has no additional settings.'))]),
+        ...(item.type === 'html' ? [widgetPictures(curPage()?.id, w.id)] : [])
       );
       rowsAndConfigs.push(configBox);
     }

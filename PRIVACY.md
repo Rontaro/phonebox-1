@@ -29,6 +29,9 @@ Last updated: 2026-12-23 (PhoneBox 0.13.0).
   [SECURITY.md](SECURITY.md)). Your shortcuts' commands are not left out.
 - **Output selection pictures** are stored in `icons/outputs` next to `config.json` and shared only with your
   connected phone or paired browser panel when a saved widget uses them.
+- **A Custom HTML widget's pictures** are kept in `widget-assets` next to `config.json` and sent only to your own phone over
+  USB or the paired Wi-Fi link when the widget's HTML shows them. The Android app keeps a copy in its cache, which **Clear cache** in Android's app settings empties. They are uploaded and removed only on this
+  computer, and deleted here when the widget is removed.
 - **Wallpaper and page pictures**: the wallpaper (Settings › Display) and the pictures you choose for a page's photo
   background (Settings › Pages, **A picture for this page**) are kept next to `config.json` (`wallpaper.<ext>` and
   `page-pictures/<page id>.<ext>`) and sent only to your own phone over USB or the paired Wi-Fi link: the wallpaper

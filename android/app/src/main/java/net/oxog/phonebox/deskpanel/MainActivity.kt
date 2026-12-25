@@ -1086,9 +1086,17 @@ class MainActivity : Activity(), SensorEventListener {
     private fun proxy(req: WebResourceRequest): WebResourceResponse {
         val path = req.url.encodedPath!!.removePrefix("/agent")
         val query = req.url.encodedQuery?.let { "?$it" } ?: ""
+        val assetHash = if (req.method == "GET" && req.url.path == WIDGET_ASSET) req.url.getQueryParameter("h") else null
+        if (assetHash != null) widgetAssets.get(assetHash)?.let { return assetResponse(it) }
         val wait = req.requestHeaders.entries.firstOrNull { it.key.equals(TIMEOUT_HEADER, ignoreCase = true) }?.value
         val r = link.request(req.method, path + query, AgentLink.panelReadTimeout(wait, path + query))
         if (r.code < 400) markHostAnswer()
+        if (assetHash != null && r.code == 200) {
+            val bytes = try { r.body.use { widgetAssets.put(assetHash, it) } } catch (_: java.io.IOException) { null }
+            // null: cut off on the way, or not the picture this address names
+            return bytes?.let { assetResponse(it) }
+                ?: WebResourceResponse("text/plain", "utf-8", 502, "Error", NO_STORE, java.io.ByteArrayInputStream(ByteArray(0)))
+        }
         val ct = r.contentType ?: "application/octet-stream"
         val mime = ct.substringBefore(';').trim()
         val charset = if (ct.contains("charset=")) ct.substringAfter("charset=").trim() else null
@@ -1107,6 +1115,12 @@ class MainActivity : Activity(), SensorEventListener {
         val body = if (path == "/api/controls/listen" && status == 200) trackListenStream(r.body) else r.body
         return WebResourceResponse(mime, charset, status, if (status < 400) "OK" else "Error", headers, body)
     }
+
+    private val widgetAssets by lazy { WidgetAssetCache(java.io.File(cacheDir, "widget-assets")) }
+
+    private fun assetResponse(bytes: ByteArray) = WebResourceResponse(WidgetAssetCache.mimeOf(bytes), null, 200, "OK",
+        NO_STORE + mapOf("Content-Security-Policy" to "default-src 'none'; sandbox", "X-Content-Type-Options" to "nosniff"),
+        java.io.ByteArrayInputStream(bytes))
 
     private fun trackListenStream(inner: java.io.InputStream): java.io.InputStream {
         activeListenStreams.incrementAndGet()
@@ -2536,7 +2550,9 @@ class MainActivity : Activity(), SensorEventListener {
         const val PANEL_STREAM_QUICK_RETRIES = 8
         private const val FD_CENSUS_KEY = "fd-census"
         private val READ_ONLY_IMAGES = setOf("/agent/api/art", "/agent/api/controls/radio-logo", "/agent/api/apps/icon", "/agent/api/discord/img", "/agent/api/shortcuts/icon",
-            "/agent/api/steam/cover", "/agent/api/wallpaper")
+            "/agent/api/steam/cover", "/agent/api/wallpaper", WIDGET_ASSET)
+        /** A Custom HTML widget's own picture (#1777), kept on the phone by [WidgetAssetCache]. */
+        private const val WIDGET_ASSET = "/agent/api/widget-asset"
         private val PASSED_HEADERS = setOf("content-security-policy", "x-content-type-options")
         private val DOCUMENT_TYPES = setOf("text/html", "application/xhtml+xml", "image/svg+xml", "text/xml", "application/xml")
         private fun FORBIDDEN() = WebResourceResponse("text/plain", "utf-8", 403, "Forbidden", NO_STORE, java.io.ByteArrayInputStream(ByteArray(0)))

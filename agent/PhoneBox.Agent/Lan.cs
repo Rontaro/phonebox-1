@@ -212,6 +212,8 @@ public static class Lan
         || path == "/api/opencode/chat"
         // the Synced lyrics widget: the playing track's lyrics (LRCLIB is asked only for a widget with its lookup on)
         || path == "/api/lyrics" || path == "/api/wallpaper" || path == "/api/font" || path == "/api/llamaswap"
+        // a Custom HTML widget's own pictures (#1777), by page, widget and hash (read-only); uploading stays local
+        || path == WidgetAssets.Route
         // the Basalt widget: the engine's status and its own numbers (speed, slot and cache pressure, totals,
         // the expert map) - aggregates only, nothing from a chat. The address and API key stay on this computer;
         // the engine is asked for its metrics by the agent alone.
